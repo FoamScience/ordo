@@ -4,8 +4,8 @@
 use crate::lang::{self, LangSpec};
 use crate::model::{Category, ContainerKind, Finding, Symbol};
 use crate::readability::{self, DefDelta, Measured, Metrics};
-use similar::{DiffOp, TextDiff};
-use std::collections::{HashMap, HashSet};
+use similar::{Algorithm, DiffOp, TextDiff};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use tree_sitter::Node;
 
 #[derive(Clone)]
@@ -232,7 +232,13 @@ impl HunkSem {
 /// Group contiguous changed lines into hunks (context 0). 1-based inclusive
 /// line ranges; an empty side is `[start, start-1]` (start > end signals empty).
 pub fn compute_hunks(old: &str, new: &str) -> Vec<RawHunk> {
-    let diff = TextDiff::from_lines(old, new);
+    hunks_by(Algorithm::Myers, old, new)
+}
+
+fn hunks_by(algorithm: Algorithm, old: &str, new: &str) -> Vec<RawHunk> {
+    let diff = TextDiff::configure()
+        .algorithm(algorithm)
+        .diff_lines(old, new);
     let mut hunks = vec![];
     for group in diff.grouped_ops(0) {
         let (Some(first), Some(last)) = (group.first(), group.last()) else {
@@ -377,7 +383,10 @@ fn multiline_nodes(root: Node, a: usize, b: usize) -> Vec<(usize, usize)> {
 /// code a change to the definition it left.
 ///
 /// A rename is not this — its old name is gone — and its body lining up is
-/// what makes it read as one.
+/// what makes it read as one. A definition that is gone, sharing a hunk with a
+/// new one it does not resemble, is not a rename either: the two are diffed
+/// again matching nothing, and the hunk is cut into a removal and an addition
+/// (`swapped_rows`).
 fn unscattered_hunks(spec: Option<&LangSpec>, old: &str, new: &str) -> Vec<RawHunk> {
     let hunks = compute_hunks(old, new);
     let Some(spec) = spec.filter(|_| !old.is_empty() && !hunks.is_empty()) else {
@@ -411,6 +420,93 @@ fn unscattered_hunks(spec: Option<&LangSpec>, old: &str, new: &str) -> Vec<RawHu
     let holder = innermost(&old_defs, old_lines.len(), &|d| {
         new_names.contains(d.0.as_str())
     });
+    // the innermost definition on each row, when its name left the other side
+    let lone = |defs: &[DefSpan], rows: usize, names: &HashSet<&str>| -> Vec<Option<usize>> {
+        innermost(defs, rows, &|_| true)
+            .into_iter()
+            .map(|d| d.filter(|&i| !names.contains(defs[i].0.as_str())))
+            .collect()
+    };
+    let (gone_at, fresh_at) = (
+        lone(&old_defs, old_lines.len(), &new_names),
+        lone(&new_defs, new_lines.len(), &old_names),
+    );
+    let rows = |defs: &[DefSpan], picked: &BTreeSet<usize>| -> HashSet<usize> {
+        picked
+            .iter()
+            .flat_map(|&i| defs[i].1 - 1..defs[i].2)
+            .collect()
+    };
+    // the same rows, each masked one unlike any other line
+    let unmatched = |text: &str, rows: &HashSet<usize>, tag: &str| -> String {
+        text.split_inclusive('\n')
+            .enumerate()
+            .map(|(row, line)| match rows.contains(&row) {
+                true => format!(
+                    "\u{1}ordo-{tag}-{row}{}",
+                    if line.ends_with('\n') { "\n" } else { "" }
+                ),
+                false => line.to_string(),
+            })
+            .collect()
+    };
+    // masking one pair can line the next up, so mask until nothing new lines up
+    let (mut extracted, mut swaps) = (BTreeSet::new(), Swaps::default());
+    let (mut gone, mut swapped, mut masked) = (HashSet::new(), HashSet::new(), HashSet::new());
+    let mut hunks = hunks;
+    loop {
+        let (o, n) = (
+            unmatched(old, &gone, "gone"),
+            unmatched(new, &masked, "masked"),
+        );
+        let grew = extend(
+            &mut extracted,
+            extracted_defs(&o, &n, &fresh, &holder, (&old_defs, &new_defs), &new_lines),
+        ) | swaps.add(
+            &hunks,
+            (&old_defs, &old_lines, &gone_at),
+            (&new_defs, &new_lines, &fresh_at),
+        );
+        if !grew {
+            break;
+        }
+        gone = rows(&old_defs, &swaps.removed());
+        swapped = rows(&new_defs, &swaps.added());
+        masked = rows(&new_defs, &extracted)
+            .union(&swapped)
+            .copied()
+            .collect();
+        hunks = hunks_by(
+            Algorithm::Patience,
+            &unmatched(old, &gone, "gone"),
+            &unmatched(new, &masked, "masked"),
+        );
+    }
+    let blank = |row: usize| new_lines.get(row).is_none_or(|l| l.trim().is_empty());
+    let old_blank = |row: usize| old_lines.get(row).is_none_or(|l| l.trim().is_empty());
+    hunks
+        .iter()
+        .flat_map(|h| split_swapped(h, (&gone, &old_blank), (&swapped, &blank)))
+        .flat_map(|h| split_masked(&h, &masked, &blank))
+        .collect()
+}
+
+fn extend(set: &mut BTreeSet<usize>, more: BTreeSet<usize>) -> bool {
+    let before = set.len();
+    set.extend(more);
+    set.len() > before
+}
+
+/// The fresh definitions whose lines the line diff matched, two or more of
+/// them, to lines of a different old definition that is still there.
+fn extracted_defs(
+    old: &str,
+    new: &str,
+    fresh: &[Option<usize>],
+    holder: &[Option<usize>],
+    (old_defs, new_defs): (&[DefSpan], &[DefSpan]),
+    new_lines: &[&str],
+) -> BTreeSet<usize> {
     let mut matched: HashMap<usize, usize> = HashMap::new();
     for op in TextDiff::from_lines(old, new).ops() {
         let DiffOp::Equal {
@@ -431,31 +527,112 @@ fn unscattered_hunks(spec: Option<&LangSpec>, old: &str, new: &str) -> Vec<RawHu
             }
         }
     }
-    let masked: HashSet<usize> = matched
+    matched
         .into_iter()
         .filter(|&(_, n)| n >= 2)
-        .flat_map(|(f, _)| new_defs[f].1 - 1..new_defs[f].2)
-        .collect();
-    if masked.is_empty() {
-        return hunks;
-    }
-    // the same rows, each masked one unlike any other line
-    let unmatched: String = new
-        .split_inclusive('\n')
-        .enumerate()
-        .map(|(row, line)| match masked.contains(&row) {
-            true => format!(
-                "\u{1}ordo-masked-{row}{}",
-                if line.ends_with('\n') { "\n" } else { "" }
-            ),
-            false => line.to_string(),
-        })
-        .collect();
-    let blank = |row: usize| new_lines.get(row).is_none_or(|l| l.trim().is_empty());
-    compute_hunks(old, &unmatched)
-        .iter()
-        .flat_map(|h| split_masked(h, &masked, &blank))
+        .map(|(f, _)| f)
         .collect()
+}
+
+/// A gone definition and a new one shown as one change only read as one when
+/// the new is the old renamed: its body still mostly the old one's.
+const RENAMED_BODY_RATIO: f32 = 0.5;
+
+/// The old definitions that are gone and the new ones that are fresh, both
+/// longer than a line, where the line diff put the two in one hunk and the new one is not the old
+/// renamed (`RENAMED_BODY_RATIO`). Their lines then lined up on blank lines,
+/// closing brackets and docstring quotes, and the change read as the new
+/// definition edited, the old one's removal named nowhere.
+#[derive(Default)]
+struct Swaps {
+    pairs: BTreeSet<(usize, usize)>,
+    renamed: Vec<(usize, usize)>,
+}
+
+type Side<'a> = (&'a [DefSpan], &'a [&'a str], &'a [Option<usize>]);
+
+impl Swaps {
+    /// Weigh the pairs `hunks` put together that were not weighed yet; true
+    /// when one of them is a swap.
+    fn add(&mut self, hunks: &[RawHunk], old: Side, new: Side) -> bool {
+        // a one-line definition replaced by another (a key, a constant) reads
+        // fine as the one change
+        let within = |(defs, _, at): Side, r: [usize; 2]| -> BTreeSet<usize> {
+            (r[0]..=r[1])
+                .filter_map(|row| at.get(row - 1).copied().flatten())
+                .filter(|&i| defs[i].2 > defs[i].1)
+                .collect()
+        };
+        let text = |(defs, lines, _): Side, i: usize| {
+            lines[defs[i].1 - 1..defs[i].2.min(lines.len())].join("\n")
+        };
+        let (old_before, new_before) = (self.removed(), self.added());
+        for h in hunks {
+            let fresh = within(new, h.new_range);
+            for c in within(old, h.old_range) {
+                for &f in &fresh {
+                    if !self.pairs.insert((c, f)) {
+                        continue;
+                    }
+                    let ratio =
+                        TextDiff::from_lines(text(old, c).as_str(), text(new, f).as_str()).ratio();
+                    if ratio >= RENAMED_BODY_RATIO {
+                        self.renamed.push((c, f));
+                    }
+                }
+            }
+        }
+        self.removed() != old_before || self.added() != new_before
+    }
+
+    fn side(&self, pick: fn(&(usize, usize)) -> usize) -> BTreeSet<usize> {
+        let named: HashSet<usize> = self.renamed.iter().map(pick).collect();
+        self.pairs
+            .iter()
+            .map(pick)
+            .filter(|i| !named.contains(i))
+            .collect()
+    }
+
+    fn removed(&self) -> BTreeSet<usize> {
+        self.side(|p| p.0)
+    }
+
+    fn added(&self) -> BTreeSet<usize> {
+        self.side(|p| p.1)
+    }
+}
+
+/// A hunk whose old rows are all of gone definitions and whose new rows all of
+/// fresh ones (`swapped_rows`), blank rows aside, cut into the removal and the
+/// addition that follows it.
+fn split_swapped(
+    h: &RawHunk,
+    (gone, old_blank): (&HashSet<usize>, &dyn Fn(usize) -> bool),
+    (fresh, blank): (&HashSet<usize>, &dyn Fn(usize) -> bool),
+) -> Vec<RawHunk> {
+    let ([o0, o1], [n0, n1]) = (h.old_range, h.new_range);
+    if o0 > o1 || n0 > n1 {
+        return vec![h.clone()];
+    }
+    let all = |a: usize, b: usize, rows: &HashSet<usize>, blank: &dyn Fn(usize) -> bool| {
+        (a - 1..b).all(|r| rows.contains(&r) || blank(r)) && (a - 1..b).any(|r| rows.contains(&r))
+    };
+    if !all(o0, o1, gone, old_blank) || !all(n0, n1, fresh, blank) {
+        return vec![h.clone()];
+    }
+    vec![
+        RawHunk {
+            old_range: h.old_range,
+            new_range: [n0, n0 - 1],
+            new_r0: None,
+            new_r1: 0,
+        },
+        RawHunk {
+            old_range: [o1 + 1, o1],
+            ..h.clone()
+        },
+    ]
 }
 
 /// A masked definition sharing a hunk with the edit that now calls it, cut out
