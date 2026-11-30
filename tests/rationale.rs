@@ -1496,13 +1496,39 @@ fn multiline_data_string_assigned_to_a_variable_is_not_a_comment() {
 #[test]
 fn a_lone_unrelated_pair_is_not_a_rename() {
     // one def removed, one added, bodies with nothing in common: the lone-pair
-    // fallback used to call this a rename on arity alone
+    // fallback used to call this a rename on arity alone, and the removal is
+    // named, not folded into the addition
     let rats = rationales(serde_json::json!({
         "changes": [ { "path": "a.py",
             "old": "def foo():\n    total = 0\n    for r in rows:\n        total += r\n    return total\n",
             "new": "def bar():\n    conn = connect()\n    conn.send(payload)\n    conn.close()\n" } ]
     }));
-    assert_eq!(rats, vec!["adds bar"]);
+    assert_eq!(rats, vec!["removes foo", "adds bar"]);
+}
+
+#[test]
+fn removed_helpers_are_not_lined_up_with_unrelated_new_ones() {
+    // the line diff paired each removed helper with a new definition on their
+    // blank lines and closing brackets: the change read as the new ones edited
+    // and named no removal
+    let old = "def shrink(mesh):\n    \"\"\"Own points.\"\"\"\n    return mesh.shrink(1.0)\n\n\n\
+               def clip(\n    mesh,\n    y_range=None,\n):\n    \"\"\"Shave the rims.\"\"\"\n    xs = mesh.points[:, 0]\n    bounds = (\n        xs.min(),\n        xs.max(),\n    )\n    return mesh.clip_box(bounds)\n\n\n\
+               def unroll(\n    plane,\n    y_range=None,\n):\n    \"\"\"Unroll the slice.\"\"\"\n    mesh = clip(shrink(plane), y_range)\n    return mesh\n";
+    let new = "@dataclass(frozen=True)\nclass Overlay:\n    \"\"\"Curves.\"\"\"\n\n    hub: list\n    tip: list\n\n\n\
+               def write_png(\n    overlay,\n    path,\n    title=None,\n):\n    \"\"\"Write the PNG.\"\"\"\n    fig, ax = plt.subplots()\n    ax.plot(\n        overlay.hub,\n        overlay.tip,\n    )\n    fig.savefig(path)\n    return path\n\n\n\
+               def unroll(\n    plane,\n    y_range=None,\n):\n    \"\"\"Unroll the structured slice.\"\"\"\n    out = plane.copy()\n    return out\n";
+    let rats =
+        rationales(serde_json::json!({ "changes": [{ "path": "m.py", "old": old, "new": new }] }));
+    assert_eq!(
+        rats,
+        vec![
+            "removes shrink",
+            "adds type Overlay",
+            "removes clip",
+            "adds write_png",
+            "replaces local mesh with out (1 use)",
+        ]
+    );
 }
 
 #[test]
