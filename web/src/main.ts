@@ -608,6 +608,16 @@ function renderReading(it: Item | undefined): void {
       h("span", null, pos >= 0 ? `Hunk ${pos + 1} of ${r.view.length}` : "Outside the current filter"),
       h("span", { class: "path" }, `${it.path}:${it.new[0]}`),
       h("span", { class: "grow" }),
+      h(
+        "span",
+        { class: "pills" },
+        it.reviewed && h("span", { class: "pill done" }, icon("read"), "Read"),
+        it.delta && pill("since", SINCE[it.delta][0], sentence(SINCE[it.delta][1]), "accent"),
+        it.noise && !it.hunch?.changed && !/formatting/.test(it.rationale) && pill("quiet", "quiet", "Quiet: generated or formatting"),
+        it.wave !== null && pill("wave", `wave ${it.wave}`, `Wave ${it.wave}`),
+        it.hunch && pill("hunch", `skip ${percent(it.hunch.noise)}`, `${badge(it.hunch)}; most moved by ${contributions(it.hunch).join(", ")}`),
+        it.hunch && flagBadge(it.hunch) && pill("flag", it.hunch.changed === "unhid" ? "shown" : "hidden", flagBadge(it.hunch)!, "accent"),
+      ),
       zoomButton("code"),
     ),
     h("h1", { class: "headline" }, prose(sentence(what[0]))),
@@ -619,16 +629,6 @@ function renderReading(it: Item | undefined): void {
         it.details.map((d) => h("p", { class: "detail" }, prose(sentence(d)))),
         it.grouped_by && h("p", null, "Grouped by ", prose(it.grouped_by)),
       ),
-    h(
-      "div",
-      { class: "pills" },
-      it.reviewed && h("span", { class: "pill done" }, icon("read"), "Read"),
-      it.delta && pill("since", SINCE[it.delta][0], sentence(SINCE[it.delta][1]), "accent"),
-      it.noise && !it.hunch?.changed && !/formatting/.test(it.rationale) && pill("quiet", "quiet", "Quiet: generated or formatting"),
-      it.wave !== null && pill("wave", `wave ${it.wave}`, `Wave ${it.wave}`),
-      it.hunch && pill("hunch", `skip ${percent(it.hunch.noise)}`, `${badge(it.hunch)}; most moved by ${contributions(it.hunch).join(", ")}`),
-      it.hunch && flagBadge(it.hunch) && pill("flag", it.hunch.changed === "unhid" ? "shown" : "hidden", flagBadge(it.hunch)!, "accent"),
-    ),
     (search || st.from !== null) &&
       h(
         "div",
@@ -643,14 +643,18 @@ function renderReading(it: Item | undefined): void {
   const next = at >= 0 && at + 1 < s.length ? r.items[s[at + 1]] : null;
   replace(
     actions,
+    next && h("p", { class: "said" }, "Next: ", prose(sentence(next.rationale))),
     h(
-      "button",
-      { class: `read${it.reviewed ? " done" : ""}`, onclick: () => run("toggle-reviewed"), title: it.reviewed ? "Mark as unread" : "Mark as read and go to the next hunk" },
-      it.reviewed ? "Marked as read" : "Mark as read",
-      key && h("kbd", null, key),
+      "div",
+      { class: "buttons" },
+      h(
+        "button",
+        { class: `read${it.reviewed ? " done" : ""}`, onclick: () => run("toggle-reviewed"), title: it.reviewed ? "Mark as unread" : "Mark as read and go to the next hunk" },
+        it.reviewed ? "Marked as read" : "Mark as read",
+        key && h("kbd", null, key),
+      ),
+      next && h("button", { class: "next", onclick: () => step(1), title: `Next: ${next.rationale}`, "aria-label": `next hunk: ${next.rationale}` }, "Next"),
     ),
-    next && h("button", { class: "next", onclick: () => step(1), title: `Next: ${next.rationale}`, "aria-label": `next hunk: ${next.rationale}` }, "Next"),
-    next && h("span", { class: "said" }, "Next: ", prose(sentence(next.rationale))),
   );
 }
 

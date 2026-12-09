@@ -241,7 +241,7 @@ body.zoom #panes > .split, body.zoom #panes > .pane:not(.zoomed) { display: none
 .lede { margin: var(--space-xs) 0 0; color: var(--dim); max-width: 72ch; }
 .lede p { margin: var(--space-3xs) 0; }
 .lede .detail { color: var(--fg); }
-.pills { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-sm); }
+.kicker .pills { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-xs); align-self: center; }
 .pill {
   display: inline-flex; align-items: center; gap: var(--space-xs);
   font-size: var(--fs-tiny); padding: var(--space-3xs) var(--space-xs);
@@ -311,10 +311,11 @@ body.zoom #panes > .split, body.zoom #panes > .pane:not(.zoomed) { display: none
 .s-attribute { color: var(--syn-attribute); }
 
 #code > .foot {
-  display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap;
+  display: flex; align-items: flex-end; gap: var(--space-md); flex-wrap: wrap;
   padding: var(--space-sm) var(--space-lg) var(--space-md);
 }
-#code > .foot .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); min-width: 0; }
+#code > .foot .actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); min-width: 0; flex: 1 1 24em; }
+#code > .foot .buttons { display: flex; align-items: center; gap: var(--space-sm); }
 .read {
   display: inline-flex; align-items: center; gap: var(--space-xs);
   min-height: var(--control); padding: var(--space-xs) var(--space-md); line-height: 1.25; white-space: nowrap;
@@ -332,7 +333,7 @@ body.zoom #panes > .split, body.zoom #panes > .pane:not(.zoomed) { display: none
 }
 .next:hover { background: var(--raise); }
 .next:active { background: var(--select-bg); }
-.actions > .said { min-width: 0; max-width: 40em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.actions > .said { margin: 0; max-width: 72ch; color: var(--dim); }
 #hints { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-md); color: var(--faint); font-size: var(--fs-tiny); }
 #hints span { display: inline-flex; gap: var(--space-xs); align-items: center; white-space: nowrap; }
 #hints .notice { color: var(--fg); font-weight: 500; }
@@ -647,7 +648,6 @@ body.summary #panes { display: none; }
   #code > .body { max-height: 70vh; margin: 0 var(--space-md); }
   #code > .foot { padding: var(--space-sm) var(--space-md); }
   #hints { margin-left: 0; }
-  .actions > .said { white-space: normal; }
   .split, .zoomer { display: none; }
   .canvas .sides { grid-template-columns: minmax(0, 1fr); }
 }
