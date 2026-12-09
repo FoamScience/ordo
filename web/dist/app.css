@@ -865,11 +865,12 @@ body.zoom #panes > .pane:not(.zoomed) {
 .lede .detail {
   color: var(--fg);
 }
-.pills {
+.kicker .pills {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-xs);
-  margin-top: var(--space-sm);
+  align-self: center;
 }
 .pill {
   display: inline-flex;
@@ -1081,17 +1082,23 @@ body.zoom #panes > .pane:not(.zoomed) {
 }
 #code > .foot {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-md);
   flex-wrap: wrap;
   padding: var(--space-sm) var(--space-lg) var(--space-md);
 }
 #code > .foot .actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  min-width: 0;
+  flex: 1 1 24em;
+}
+#code > .foot .buttons {
+  display: flex;
   align-items: center;
   gap: var(--space-sm);
-  min-width: 0;
 }
 .read {
   display: inline-flex;
@@ -1145,11 +1152,8 @@ body.zoom #panes > .pane:not(.zoomed) {
   background: var(--select-bg);
 }
 .actions > .said {
-  min-width: 0;
-  max-width: 40em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin: 0;
+  max-width: 72ch;
   color: var(--dim);
 }
 #hints {
@@ -2209,9 +2213,6 @@ body.summary #panes {
   }
   #hints {
     margin-left: 0;
-  }
-  .actions > .said {
-    white-space: normal;
   }
   .split,
   .zoomer {
