@@ -1,6 +1,7 @@
 //! Per-language config: tree-sitter grammar + node-type sets, ported verbatim
 //! from gitplay's validated `order.lua` classifier. Adding a language is one
-//! entry here plus its grammar crate in Cargo.toml — no logic changes (markdown
+//! entry here plus its grammar crate in Cargo.toml, and its comment markers in
+//! `comment_markers` (lib.rs) when they differ from C's — no logic changes (markdown
 //! is the one exception: it also needed a small, `prose`-gated naming path in
 //! extract.rs and order.rs, since a heading has no identifier to name a def by).
 //! Tier-1: python, xonsh, javascript, typescript, tsx, go, c, cpp, java, lua,
@@ -155,6 +156,16 @@ fn html() -> Language {
 }
 fn svelte() -> Language {
     tree_sitter_svelte_ng::LANGUAGE.into()
+}
+// Julian Berman's tree-sitter-lean, vendored behind the `lean` feature and
+// built by `build.rs`; see grammars/tree-sitter-lean/README.md.
+#[cfg(feature = "lean")]
+extern "C" {
+    fn tree_sitter_lean() -> Language;
+}
+#[cfg(feature = "lean")]
+fn lean() -> Language {
+    unsafe { tree_sitter_lean() }
 }
 // the crate still ships pre-0.25 bindings (a `language()` fn, no `LANGUAGE`
 // constant); the grammar itself loads fine against tree-sitter 0.25.
@@ -841,6 +852,37 @@ static SPECS: &[LangSpec] = &[
         template: None,
         locals: &[],
     },
+    // lean 4: a declaration is named by its `name` field; an anonymous
+    // `instance : Foo Bar` has none and defines nothing. `lemma` parses as a
+    // `theorem`. Attributes and modifiers (`@[simp]`, `private`) sit beside the
+    // declaration in a wrapping `declaration`. Members: a structure's `field`
+    // (only the first of `x y : T` is named, and an attributed field fails to
+    // parse), its `mk ::` `ctor`, and an inductive's `ctor_alt`. `namespace …
+    // end` is not one node, so declarations do not nest under it.
+    #[cfg(feature = "lean")]
+    LangSpec {
+        name: "lean",
+        function_scoped: false,
+        language: lean,
+        test_blocks: &[],
+        test_naming: &[],
+        imports: &["import"],
+        defs: &[
+            "theorem",
+            "def",
+            "abbrev",
+            "instance",
+            "structure",
+            "inductive",
+            "axiom",
+            "opaque",
+        ],
+        members: &["field", "ctor", "ctor_alt"],
+        prose: false,
+        data: false,
+        template: None,
+        locals: &[],
+    },
     // Go templates, and with them Helm. One pair of delimiters does both jobs
     // — `{{ if … }}` is a statement and `{{ .Values.x }}` an interpolation —
     // so the two are told apart by node kind rather than by delimiter, which
@@ -1093,6 +1135,8 @@ fn for_path_plain(path: &str) -> Option<&'static LangSpec> {
         "rst" => "rst",
         "html" | "htm" | "vue" => "html",
         "svelte" => "svelte",
+        #[cfg(feature = "lean")]
+        "lean" => "lean",
         _ => return None,
     };
     SPECS.iter().find(|s| s.name == name)
