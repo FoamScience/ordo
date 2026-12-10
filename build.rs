@@ -3,6 +3,7 @@ use std::fmt::Write;
 
 fn main() {
     go_template();
+    lean();
     hunch_model();
 }
 
@@ -20,6 +21,42 @@ fn go_template() {
         .flag_if_supported("-Wno-unused-but-set-variable")
         .compile("tree-sitter-go-template");
 }
+
+// Lean 4, behind the `lean` feature. The parser is vendored compressed (see
+// grammars/tree-sitter-lean/README.md), so it is inflated into OUT_DIR first.
+#[cfg(feature = "lean")]
+fn lean() {
+    use std::io::Read;
+    let dir = std::path::Path::new("grammars/tree-sitter-lean/src");
+    let packed = dir.join("parser.c.zst");
+    println!("cargo:rerun-if-changed={}", packed.display());
+    println!("cargo:rerun-if-changed={}", dir.join("scanner.c").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        dir.join("tree_sitter").display()
+    );
+    let file =
+        std::fs::File::open(&packed).unwrap_or_else(|e| panic!("open {}: {e}", packed.display()));
+    let mut parser = Vec::new();
+    ruzstd::decoding::StreamingDecoder::new(file)
+        .unwrap_or_else(|e| panic!("{} is not zstd: {e}", packed.display()))
+        .read_to_end(&mut parser)
+        .unwrap_or_else(|e| panic!("inflate {}: {e}", packed.display()));
+    let out =
+        std::path::Path::new(&std::env::var("OUT_DIR").expect("OUT_DIR")).join("lean-parser.c");
+    std::fs::write(&out, parser).unwrap_or_else(|e| panic!("write {}: {e}", out.display()));
+    cc::Build::new()
+        .include(dir)
+        .file(out)
+        .file(dir.join("scanner.c"))
+        .flag_if_supported("-Wno-unused-parameter")
+        .flag_if_supported("-Wno-unused-but-set-variable")
+        // upstream's scanner discards `array_pop`'s value
+        .flag_if_supported("-Wno-unused-value")
+        .compile("tree-sitter-lean");
+}
+#[cfg(not(feature = "lean"))]
+fn lean() {}
 
 // hunch's trained heads (scripts/hunch-train.py) as static arrays, so the
 // engine never parses JSON for them: each head's trees become one node list

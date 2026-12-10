@@ -3317,6 +3317,8 @@ fn comment_markers(ext: &str) -> &'static [&'static str] {
         // ini accepts both spellings
         "ini" | "cfg" => &["#", ";"],
         "jsonnet" | "libsonnet" => &["//", "/*", "*", "#"],
+        // `-/` closes a block comment; no lean code starts with it
+        "lean" => &["/--", "/-", "-/", "--"],
         // markdown's only comment is html's; `*` opens emphasis and bullets
         // (`**Note:** …`), which the C-family default read as comments
         "md" | "markdown" => &["<!--"],
@@ -3416,6 +3418,12 @@ fn strip_comment_marker<'a>(line: &'a str, ext: &str) -> &'a str {
         .iter()
         .find_map(|m| t.strip_prefix(m))
         .unwrap_or(t);
+    // lean's `-/` closes only its own block comments
+    let out = if ext == "lean" {
+        out.trim_end_matches("-/")
+    } else {
+        out
+    };
     out.trim_end_matches("*/")
         .trim_end_matches("\"\"\"")
         .trim_end_matches("'''")

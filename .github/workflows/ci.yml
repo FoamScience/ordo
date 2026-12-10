@@ -17,6 +17,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --features web -- -D warnings
       - run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+      - run: cargo clippy --locked --all-targets --features web,lean -- -D warnings
       - run: cargo doc --locked --no-deps --features web
         env:
           RUSTDOCFLAGS: -D warnings
@@ -55,6 +56,10 @@ jobs:
       # the library and the engine must build and pass without the `web`
       # feature's server dependencies
       - run: cargo test --locked --no-default-features
+      # Lean is opt-in (it compiles a 49 MB vendored parser); one OS keeps the
+      # feature from rotting
+      - if: matrix.os == 'ubuntu-latest'
+        run: cargo test --locked --features lean --test lean
 
   msrv:
     runs-on: ubuntu-latest

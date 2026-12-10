@@ -166,6 +166,23 @@ and `.env` — a dotenv file is assignments, which is exactly what this grammar
 reads, and `.env.local` resolves through the same variant strip as any other
 config override.
 
+### lean
+
+`.lean`, Lean 4, only in a build with the `lean` cargo feature (off by
+default, so it is not in the list above; the grammar is vendored, see
+`grammars/tree-sitter-lean`). `theorem` (and `lemma`, which parses as one),
+`def`, `abbrev`, `instance`, `structure`, `inductive`, `axiom` and `opaque` are definitions,
+named by their declared name; an anonymous `instance : Foo Bar` has none and
+defines nothing. A structure's fields and an inductive's constructors are its
+members, with two grammar gaps: `x y : T` names only `x`, and an attributed
+field (`@[simp] z : T`) fails to parse. `import` lines are imports.
+`namespace … end` is not one node in the grammar, so declarations inside it do
+not nest under it. Some tactic blocks and newer syntax still parse as errors;
+when the error sits inside a proof the declaration around it is still found,
+and when it swallows the declaration header the hunk has no container.
+`--`, `/- … -/` and `/-- … -/` are comments, and a line commented out with
+either reads as `comments out code`.
+
 ### css
 
 A rule set is a definition named by its **whole selector list, sigils kept** —

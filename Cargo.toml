@@ -17,6 +17,8 @@ include = [
     "/build.rs",
     "/grammars/tree-sitter-go-template/src/**",
     "/grammars/tree-sitter-go-template/LICENSE*",
+    "/grammars/tree-sitter-lean/src/**",
+    "/grammars/tree-sitter-lean/LICENSE*",
     "/docs/*.md",
     "/rulesets/*.toml",
     "/web/dist/**",
@@ -46,6 +48,10 @@ harness = false
 name = "web"
 required-features = ["web"]
 
+[[test]]
+name = "lean"
+required-features = ["lean"]
+
 [lib]
 path = "src/lib.rs"
 
@@ -55,6 +61,8 @@ default = []
 web = ["dep:tree-sitter-highlight", "dep:toml", "dep:tiny_http", "dep:bm25"]
 # experiment: static-embedding similarity between hunks (examples/m2v.rs only)
 m2v = ["dep:model2vec-rs"]
+# Lean 4 support: compiles the vendored grammar (grammars/tree-sitter-lean)
+lean = ["dep:ruzstd"]
 
 [[example]]
 name = "m2v"
@@ -115,6 +123,8 @@ mimalloc = { version = "0.1.52", default-features = false }
 cc = "1"
 # reads src/hunch.json into static arrays (see build.rs); already a dependency
 serde_json = "1"
+# inflates the vendored Lean parser (the `lean` feature, see build.rs)
+ruzstd = { version = "0.9", optional = true }
 
 [dev-dependencies]
 toml = "1"
