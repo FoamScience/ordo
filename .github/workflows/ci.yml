@@ -18,6 +18,7 @@ jobs:
       - run: cargo clippy --locked --all-targets --features web -- -D warnings
       - run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
       - run: cargo clippy --locked --all-targets --features web,lean -- -D warnings
+      - run: cargo clippy --locked --all-targets --features web,foam -- -D warnings
       - run: cargo doc --locked --no-deps --features web
         env:
           RUSTDOCFLAGS: -D warnings
@@ -60,6 +61,9 @@ jobs:
       # feature from rotting
       - if: matrix.os == 'ubuntu-latest'
         run: cargo test --locked --features lean --test lean
+      # OpenFOAM dictionaries are opt-in too
+      - if: matrix.os == 'ubuntu-latest'
+        run: cargo test --locked --features foam --lib --test foam
 
   msrv:
     runs-on: ubuntu-latest

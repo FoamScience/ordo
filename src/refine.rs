@@ -126,10 +126,9 @@ impl Refiner {
     /// word. `None` when either side fails to parse: the caller then renders
     /// whole lines, which is the honest fallback.
     pub fn new(path: &str, old: &[String], new: &[String]) -> Option<Refiner> {
-        let shebang = |lines: &[String]| lang::for_shebang(lines.first()?);
         let Some(spec) = lang::for_path(path)
-            .or_else(|| shebang(new))
-            .or_else(|| shebang(old))
+            .or_else(|| lang::for_lines(path, new))
+            .or_else(|| lang::for_lines(path, old))
         else {
             let mut interned = std::collections::HashMap::new();
             return Some(Refiner {

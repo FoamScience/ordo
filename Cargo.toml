@@ -19,6 +19,8 @@ include = [
     "/grammars/tree-sitter-go-template/LICENSE*",
     "/grammars/tree-sitter-lean/src/**",
     "/grammars/tree-sitter-lean/LICENSE*",
+    "/grammars/tree-sitter-foam/src/**",
+    "/grammars/tree-sitter-foam/LICENSE*",
     "/docs/*.md",
     "/rulesets/*.toml",
     "/web/dist/**",
@@ -52,6 +54,10 @@ required-features = ["web"]
 name = "lean"
 required-features = ["lean"]
 
+[[test]]
+name = "foam"
+required-features = ["foam"]
+
 [lib]
 path = "src/lib.rs"
 
@@ -63,6 +69,8 @@ web = ["dep:tree-sitter-highlight", "dep:toml", "dep:tiny_http", "dep:bm25"]
 m2v = ["dep:model2vec-rs"]
 # Lean 4 support: compiles the vendored grammar (grammars/tree-sitter-lean)
 lean = ["dep:ruzstd"]
+# OpenFOAM dictionaries: compiles the vendored grammar (grammars/tree-sitter-foam)
+foam = []
 
 [[example]]
 name = "m2v"

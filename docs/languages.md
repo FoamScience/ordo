@@ -183,6 +183,19 @@ and when it swallows the declaration header the hunk has no container.
 `--`, `/- … -/` and `/-- … -/` are comments, and a line commented out with
 either reads as `comments out code`.
 
+### foam
+
+OpenFOAM dictionaries, only in a build with the `foam` cargo feature (off by
+default, so it is not in the list above; the grammar is vendored, see
+`grammars/tree-sitter-foam`). A dictionary has no extension and shares its
+case directories with scripts and notes, so an extension-less file is read as
+one only when it opens with a `FoamFile { … }` header, after any banner
+comment, within its first 32 lines; a `#!` line wins over it. Like the
+config formats above, a `key value;` entry and a `key { … }` subdictionary are
+each a definition named by its key and a member of the dictionary above it,
+so editing `div(phi,U)` reads as `changes div(phi,U) in divSchemes`. `//` and
+`/* … */` are comments.
+
 ### css
 
 A rule set is a definition named by its **whole selector list, sigils kept** —

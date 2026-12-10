@@ -167,6 +167,16 @@ extern "C" {
 fn lean() -> Language {
     unsafe { tree_sitter_lean() }
 }
+// FoamScience's tree-sitter-foam, vendored behind the `foam` feature and built
+// by `build.rs`; see grammars/tree-sitter-foam/README.md.
+#[cfg(feature = "foam")]
+extern "C" {
+    fn tree_sitter_foam() -> Language;
+}
+#[cfg(feature = "foam")]
+fn foam() -> Language {
+    unsafe { tree_sitter_foam() }
+}
 // the crate still ships pre-0.25 bindings (a `language()` fn, no `LANGUAGE`
 // constant); the grammar itself loads fine against tree-sitter 0.25.
 fn jinja() -> Language {
@@ -631,6 +641,25 @@ static SPECS: &[LangSpec] = &[
         template: None,
         locals: &[],
     },
+    // OpenFOAM dictionaries: `key value;` (`key_value`, named by its `keyword`
+    // field) and `key { … }` (`dict`, by its `key` field) are config keys, so
+    // a subdictionary's entries nest under it like a yaml mapping's. The
+    // `FoamFile` header is a dict like any other.
+    #[cfg(feature = "foam")]
+    LangSpec {
+        name: "foam",
+        function_scoped: false,
+        language: foam,
+        test_blocks: &[],
+        test_naming: &[],
+        imports: &[],
+        defs: &["dict", "key_value"],
+        members: &["dict", "key_value"],
+        prose: false,
+        data: true,
+        template: None,
+        locals: &[],
+    },
     // cmake: one node kind (`normal_command`) covers every command, so which
     // command a node *is* lives in its identifier, not its kind — see
     // `extract::cmake_command`. `normal_command` is listed as a def so that
@@ -1005,15 +1034,15 @@ fn template_spec(path: &str) -> Option<&'static LangSpec> {
 /// Resolve a path to a language spec by file name or extension, or None when
 /// unsupported (caller then falls back to file order). A template extension
 /// (`.j2` and friends) resolves to the format underneath it. Inside a `run`, a
-/// path neither resolves also takes the language its `#!` line named (see
-/// `learn_shebangs`).
+/// path neither resolves also takes the language its first lines named (see
+/// `learn_from_content`).
 pub fn for_path(path: &str) -> Option<&'static LangSpec> {
     // only an extension that *marks* a template is stripped; a Helm template's
     // extension is the host format's own and stays
     if has_template_ext(path) {
         return template_spec(path);
     }
-    for_path_plain(path).or_else(|| SHEBANGS.with(|m| m.borrow().get(path).copied()))
+    for_path_plain(path).or_else(|| SNIFFED.with(|m| m.borrow().get(path).copied()))
 }
 
 /// The language a script's `#!` line names, for a file whose path names none:
@@ -1038,16 +1067,67 @@ pub fn for_shebang(content: &str) -> Option<&'static LangSpec> {
     SPECS.iter().find(|s| s.name == name)
 }
 
-/// Let `for_path` answer for extension-less scripts in this `run`: each path
-/// no name or extension resolves takes the language its `#!` line names. The
-/// callers ask by path alone, so the answer is kept per path until
-/// `forget_trees`.
-pub(crate) fn learn_shebangs<'a>(files: impl Iterator<Item = (&'a str, Option<&'a str>)>) {
+/// How many leading lines name a file's language: a `#!` line is the first,
+/// and an OpenFOAM `FoamFile` header sits under the case's banner comment.
+#[cfg(feature = "foam")]
+const SNIFF_LINES: usize = 32;
+#[cfg(not(feature = "foam"))]
+const SNIFF_LINES: usize = 1;
+
+/// The language a file's first lines name when its path names none: a `#!`
+/// line, or, for an extension-less file, an OpenFOAM `FoamFile` header within
+/// its first `SNIFF_LINES` lines.
+#[cfg_attr(not(feature = "foam"), allow(unused_variables))]
+pub(crate) fn for_lines<S: AsRef<str>>(path: &str, lines: &[S]) -> Option<&'static LangSpec> {
+    if let Some(spec) = for_shebang(lines.first()?.as_ref()) {
+        return Some(spec);
+    }
+    #[cfg(feature = "foam")]
+    if !path.rsplit('/').next().unwrap_or(path).contains('.') {
+        let head: Vec<&str> = lines.iter().take(SNIFF_LINES).map(AsRef::as_ref).collect();
+        if is_foam_dictionary(&head.join("\n")) {
+            return SPECS.iter().find(|s| s.name == "foam");
+        }
+    }
+    None
+}
+
+fn for_content(path: &str, content: &str) -> Option<&'static LangSpec> {
+    for_lines(path, &content.lines().take(SNIFF_LINES).collect::<Vec<_>>())
+}
+
+/// An OpenFOAM dictionary opens with a `FoamFile { … }` header, after the
+/// banner comment every generated case carries: the grammar itself reads it,
+/// with a parser of its own so a head never lands in the tree cache.
+#[cfg(feature = "foam")]
+fn is_foam_dictionary(head: &str) -> bool {
+    let mut parser = Parser::new();
+    let tree = parser
+        .set_language(&foam())
+        .ok()
+        .and_then(|()| parser.parse(head, None));
+    let Some(tree) = tree else { return false };
+    let root = tree.root_node();
+    let mut cur = root.walk();
+    let first = root
+        .named_children(&mut cur)
+        .find(|n| n.kind() != "comment");
+    first
+        .filter(|n| n.kind() == "dict" && !n.has_error())
+        .and_then(|n| n.child_by_field_name("key"))
+        .is_some_and(|k| head.get(k.byte_range()) == Some("FoamFile"))
+}
+
+/// Let `for_path` answer for extension-less files in this `run`: each path
+/// no name or extension resolves takes the language its first lines name
+/// (`for_lines`). The callers ask by path alone, so the answer is kept per
+/// path until `forget_trees`.
+pub(crate) fn learn_from_content<'a>(files: impl Iterator<Item = (&'a str, Option<&'a str>)>) {
     let learned: Vec<(String, &'static LangSpec)> = files
         .filter(|(path, _)| for_path(path).is_none())
-        .filter_map(|(path, content)| Some((path.to_string(), for_shebang(content?)?)))
+        .filter_map(|(path, content)| Some((path.to_string(), for_content(path, content?)?)))
         .collect();
-    SHEBANGS.with(|m| m.borrow_mut().extend(learned));
+    SNIFFED.with(|m| m.borrow_mut().extend(learned));
 }
 
 /// Suffixes that mark a file as a *variant* of another: `.dvc/config.local`
@@ -1509,12 +1589,12 @@ thread_local! {
     /// this thread's share of `TREE_CACHE_BYTES`: all of it, unless it is one
     /// of a run's workers (see `seed`)
     static TREE_BUDGET: std::cell::Cell<usize> = const { std::cell::Cell::new(TREE_CACHE_BYTES) };
-    /// path → the language its `#!` line named, for this `run` (see `learn_shebangs`)
-    static SHEBANGS: RefCell<std::collections::HashMap<String, &'static LangSpec>> =
+    /// path → the language its first lines named, for this `run` (see `learn_from_content`)
+    static SNIFFED: RefCell<std::collections::HashMap<String, &'static LangSpec>> =
         RefCell::new(std::collections::HashMap::new());
 }
 
-/// Drop every cached tree, and the languages `learn_shebangs` recorded.
+/// Drop every cached tree, and the languages `learn_from_content` recorded.
 ///
 /// The cache exists to serve the passes of one `run`; past that it is just
 /// retained memory, and the `ordo` client calls `run` again on every reload.
@@ -1522,7 +1602,7 @@ thread_local! {
 /// source worth of trees for the life of the process.
 pub(crate) fn forget_trees() {
     TREE_CACHE.with(|c| c.borrow_mut().clear());
-    SHEBANGS.with(|m| m.borrow_mut().clear());
+    SNIFFED.with(|m| m.borrow_mut().clear());
 }
 
 /// Parse `content` with this spec's grammar. `None` when the grammar refuses
@@ -1642,34 +1722,34 @@ pub(crate) fn par_map<I: Send, T: Send>(
 }
 
 /// What one thread of a `run` has parsed and learned, for another to adopt:
-/// the cache and the shebang languages are per thread, and a worker that
+/// the cache and the content-sniffed languages are per thread, and a worker that
 /// analyses some of the files must start from what the run already knows and
 /// hand back the trees it built.
 struct ThreadState {
     trees: Vec<CacheEntry>,
-    shebangs: std::collections::HashMap<String, &'static LangSpec>,
+    sniffed: std::collections::HashMap<String, &'static LangSpec>,
     budget: Option<usize>,
 }
 
-/// What each of `workers` threads starts from: this thread's shebang
+/// What each of `workers` threads starts from: this thread's sniffed
 /// languages, and an equal share of the cache budget, so the workers together
 /// hold no more trees than one thread would. Its trees stay here; a worker
 /// parses what it reads.
 fn seed(workers: usize) -> ThreadState {
     ThreadState {
         trees: vec![],
-        shebangs: SHEBANGS.with(|m| m.borrow().clone()),
+        sniffed: SNIFFED.with(|m| m.borrow().clone()),
         budget: Some(TREE_CACHE_BYTES / workers.max(1)),
     }
 }
 
-/// Take what another thread knew: its shebang languages, and its trees, most
+/// Take what another thread knew: its sniffed languages, and its trees, most
 /// recently used last, under this thread's cache budget.
 fn adopt(state: ThreadState) {
     if let Some(b) = state.budget {
         TREE_BUDGET.with(|t| t.set(b));
     }
-    SHEBANGS.with(|m| m.borrow_mut().extend(state.shebangs));
+    SNIFFED.with(|m| m.borrow_mut().extend(state.sniffed));
     TREE_CACHE.with(|c| {
         let mut c = c.borrow_mut();
         c.extend(state.trees);
@@ -1681,7 +1761,7 @@ fn adopt(state: ThreadState) {
 fn take() -> ThreadState {
     ThreadState {
         trees: TREE_CACHE.with(|c| std::mem::take(&mut *c.borrow_mut())),
-        shebangs: SHEBANGS.with(|m| std::mem::take(&mut *m.borrow_mut())),
+        sniffed: SNIFFED.with(|m| std::mem::take(&mut *m.borrow_mut())),
         budget: None,
     }
 }

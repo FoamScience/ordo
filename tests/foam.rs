@@ -1,0 +1,191 @@
+//! OpenFOAM dictionaries: a `key value;` entry and a `key { … }`
+//! subdictionary are each a definition named by their key, nested through a
+//! dotted path, and a member of the dictionary above them, the same shape as
+//! the json/yaml/toml config formats. Files have no extension, and a case
+//! directory holds other files too, so only a `FoamFile` header, under any
+//! banner comment, marks one.
+mod fixture;
+use fixture::{hunks as one, run_file as run};
+
+const HEADER: &str = "FoamFile\n{\n    version     2.0;\n    format      ascii;\n    class       dictionary;\n    object      controlDict;\n}\n\n";
+
+fn control_dict(end_time: &str, extra: &str) -> String {
+    format!(
+        "{HEADER}application     icoFoam;\n\nstartTime       0;\n\nendTime         {end_time};\n\ndeltaT          0.005;\n{extra}"
+    )
+}
+
+#[test]
+fn control_dict_keys_are_units() {
+    let old = control_dict("0.5", "");
+    let new = control_dict("1.0", "\nwriteInterval   20;\n");
+    let out = run("cavity/system/controlDict", &old, &new);
+    assert!(
+        !out.files[0].degraded && !out.files[0].unsupported,
+        "{out:?}"
+    );
+    let hs = one("cavity/system/controlDict", &old, &new);
+    assert!(
+        hs.iter().any(|h| h.enclosing.as_deref() == Some("endTime")),
+        "{hs:?}"
+    );
+    assert!(
+        hs.iter()
+            .any(|h| h.defines.contains(&"writeInterval".to_string())),
+        "{hs:?}"
+    );
+}
+
+fn fv_schemes(div_u: &str, extra: &str) -> String {
+    format!(
+        "{HEADER}ddtSchemes\n{{\n    default         Euler;\n}}\n\ndivSchemes\n{{\n    default         none;\n    div(phi,U)      {div_u};\n{extra}}}\n"
+    )
+}
+
+#[test]
+fn a_subdictionary_key_nests_under_its_dictionary() {
+    let old = fv_schemes("Gauss linear", "");
+    let new = fv_schemes("Gauss linear", "    div(phi,k)      Gauss upwind;\n");
+    let hs = one("system/fvSchemes", &old, &new);
+    let h = hs
+        .iter()
+        .find(|h| h.defines.contains(&"div(phi,k)".to_string()));
+    assert!(h.is_some(), "{hs:?}");
+    assert_eq!(
+        h.unwrap().enclosing.as_deref(),
+        Some("divSchemes.div(phi,k)"),
+        "{hs:?}"
+    );
+}
+
+#[test]
+fn an_edited_subdictionary_key_is_a_member_of_its_dictionary() {
+    let old = fv_schemes("Gauss linear", "");
+    let new = fv_schemes("Gauss limitedLinear 1", "");
+    let hs = one("system/fvSchemes", &old, &new);
+    let h = hs
+        .iter()
+        .find(|h| h.enclosing.as_deref() == Some("divSchemes.div(phi,U)"));
+    assert!(h.is_some(), "{hs:?}");
+    assert!(
+        h.unwrap()
+            .details
+            .contains(&"changes div(phi,U) in divSchemes".to_string()),
+        "{hs:?}"
+    );
+}
+
+#[test]
+fn a_foamfile_header_marks_a_dictionary_outside_a_case_layout() {
+    let old = control_dict("0.5", "");
+    let new = control_dict("2.0", "");
+    let out = run("templates/myControlDict", &old, &new);
+    assert!(!out.files[0].unsupported, "{out:?}");
+    let hs = one("templates/myControlDict", &old, &new);
+    assert!(
+        hs.iter().any(|h| h.enclosing.as_deref() == Some("endTime")),
+        "{hs:?}"
+    );
+}
+
+fn unsupported(path: &str, old: &str, new: &str) -> bool {
+    run(path, old, new).files[0].unsupported
+}
+
+#[test]
+fn an_extensionless_file_without_a_header_is_not_foam() {
+    assert!(unsupported("bin/endTime", "a 1;\n", "a 2;\n"));
+    assert!(unsupported(
+        "case/system/README",
+        "Run blockMesh first.\n",
+        "Run blockMesh, then icoFoam.\n"
+    ));
+    assert!(unsupported(
+        "case/constant/LICENSE",
+        "MIT License\n",
+        "MIT License\n\nCopyright 2026\n"
+    ));
+}
+
+#[test]
+fn a_shebang_script_in_a_case_directory_stays_a_script() {
+    let hs = one(
+        "case/system/Allrun",
+        "#!/bin/sh\nrun() {\n  blockMesh\n}\n",
+        "#!/bin/sh\nrun() {\n  blockMesh\n}\nclean() {\n  rm -rf 0.1\n}\n",
+    );
+    assert!(
+        hs.iter().any(|h| h.defines.contains(&"clean".to_string())),
+        "{hs:?}"
+    );
+}
+
+#[test]
+fn headed_dictionaries_in_every_case_directory_are_foam() {
+    for path in [
+        "case/0/U",
+        "case/0.orig/p",
+        "case/constant/transportProperties",
+    ] {
+        let hs = one(path, &control_dict("0.5", ""), &control_dict("1.0", ""));
+        assert!(
+            hs.iter().any(|h| h.enclosing.as_deref() == Some("endTime")),
+            "{path}: {hs:?}"
+        );
+    }
+}
+
+const BANNER: &str = r"/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     | Website:  https://openfoam.org
+    \\  /    A nd           | Version:  11
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+";
+
+#[test]
+fn the_header_is_found_under_a_banner_comment() {
+    for banner in [BANNER, "// generated by hand\n// second line\n"] {
+        let (old, new) = (
+            format!("{banner}{}", control_dict("0.5", "")),
+            format!("{banner}{}", control_dict("1.0", "")),
+        );
+        let hs = one("templates/controlDict", &old, &new);
+        assert!(
+            hs.iter().any(|h| h.enclosing.as_deref() == Some("endTime")),
+            "{banner}: {hs:?}"
+        );
+    }
+}
+
+#[test]
+fn a_header_that_is_not_a_dictionary_is_not_foam() {
+    // the header sits inside a comment that never closes
+    let open = |t: &str| format!("/* note\n{}", control_dict(t, ""));
+    assert!(unsupported("templates/a", &open("0.5"), &open("1.0")));
+    let bare = |t: &str| format!("FoamFile;\nendTime {t};\n");
+    assert!(unsupported("templates/b", &bare("0.5"), &bare("1.0")));
+}
+
+// the foam grammar reads a `#!` line as a directive, never as the header, so
+// this guards the outcome rather than the order the two are tried in
+#[test]
+fn a_shebang_wins_over_a_foamfile_header() {
+    let script = |extra: &str| format!("#!/bin/sh\n{HEADER}run() {{\n  blockMesh\n}}\n{extra}");
+    let hs = one(
+        "case/system/Allrun",
+        &script(""),
+        &script("clean() {\n  rm -rf 0.1\n}\n"),
+    );
+    assert!(
+        hs.iter().any(|h| h.defines.contains(&"clean".to_string())),
+        "{hs:?}"
+    );
+}
+
+#[test]
+fn a_header_past_the_first_32_lines_is_not_read() {
+    let late = |t: &str| format!("{}{}", "// note\n".repeat(32), control_dict(t, ""));
+    assert!(unsupported("templates/late", &late("0.5"), &late("1.0")));
+}
