@@ -429,8 +429,9 @@ fn a_header_prototype_still_reaches_its_definition() {
     assert_eq!(why, vec!["def→use: toSubField"], "{why:?}");
 }
 
-/// `X<T>::size` is a member of X and scoped like one; `Foam::toSubField` may
-/// be a namespace function, so it stays at file scope and keeps its callers.
+/// `X<T>::size` is a member of X, and so is `Box::size` in a file that
+/// defines class Box; `Foam::toSubField` may be a namespace function, so
+/// other files still reach it by its bare name.
 #[test]
 fn only_a_class_qualifier_scopes_an_out_of_class_definition() {
     let member = cpp(
@@ -441,6 +442,14 @@ fn only_a_class_qualifier_scopes_an_out_of_class_definition() {
         ("user.C", "int f()\n{\n    return size();\n}\n"),
     );
     assert!(member.edges.is_empty(), "{:?}", member.edges);
+    let declared = cpp(
+        (
+            "Box.C",
+            "class Box { int size() const; };\nint Box::size() const\n{\n    return 1;\n}\n",
+        ),
+        ("user.C", "int f()\n{\n    return size();\n}\n"),
+    );
+    assert!(declared.edges.is_empty(), "{:?}", declared.edges);
     let free = cpp(
         (
             "sub.C",
@@ -450,6 +459,49 @@ fn only_a_class_qualifier_scopes_an_out_of_class_definition() {
     );
     let why: Vec<&str> = free.edges.iter().map(|e| e.why.as_str()).collect();
     assert_eq!(why, vec!["def→use: toSubField"], "{why:?}");
+}
+
+/// Only the file's own classes, matched by their qualified name, close a
+/// `Box::size`: a class in a header outside the change, or one in another
+/// namespace, leaves it open. One open def keeps its group reachable.
+#[test]
+fn a_class_the_file_does_not_define_leaves_its_members_open() {
+    let user = ("user.C", "int f()\n{\n    return size();\n}\n");
+    let size = "int Box::size() const\n{\n    return 1;\n}\n";
+    let header = cpp(("Box.C", size), user);
+    assert_eq!(edges_of(&header), vec!["def→use: size"]);
+    let elsewhere = cpp(
+        (
+            "Box.C",
+            &format!("namespace geo {{ class Box {{ int size() const; }}; }}\n{size}"),
+        ),
+        user,
+    );
+    assert_eq!(edges_of(&elsewhere), vec!["def→use: size"]);
+    let qualified = cpp(
+        (
+            "Box.C",
+            "namespace geo { class Box { int size() const; }; }\nint geo::Box::size() const\n{\n    return 1;\n}\n",
+        ),
+        user,
+    );
+    assert!(qualified.edges.is_empty(), "{:?}", qualified.edges);
+    let nested = cpp(
+        (
+            "Box.C",
+            "struct Outer { struct Box { int size() const; }; };\nint Outer::Box::size() const\n{\n    return 1;\n}\n",
+        ),
+        user,
+    );
+    assert!(nested.edges.is_empty(), "{:?}", nested.edges);
+    let mixed = cpp(
+        (
+            "Box.C",
+            &format!("struct S {{ int size() const; }};\nint S::size() const\n{{\n    return 2;\n}}\n{size}"),
+        ),
+        user,
+    );
+    assert_eq!(edges_of(&mixed), vec!["def→use: size"]);
 }
 
 fn edges_of(out: &ordo_diff::model::Output) -> Vec<&str> {

@@ -108,6 +108,10 @@ pub struct HunkSem {
     /// shares its class's name, is seen from nowhere (an empty span), since a
     /// use of that name means the class.
     pub local_defs: Vec<(String, usize, usize)>,
+    /// defs among `symbols` whose scope is only a qualifier that may name a
+    /// namespace (`int Foam::f()` at file scope): other files reach them by
+    /// their bare name, as they reach a file-scope def; (name, scope)
+    pub open_defs: Vec<(String, String)>,
     /// the hunk is a pure-import hunk whose statements all existed in the old
     /// file: the import moved rather than arriving or changing
     pub import_moved: bool,
@@ -203,6 +207,7 @@ impl HunkSem {
             advisories: vec![],
             symbols: vec![],
             local_defs: vec![],
+            open_defs: vec![],
             import_moved: false,
             import_reordered: false,
             reexport: false,
@@ -883,6 +888,9 @@ struct Collected {
     /// (row, name, first row, last row) for a def only part of the file sees
     /// (see `HunkSem::local_defs`)
     local_decls: Vec<(usize, String, usize, usize)>,
+    /// (row, name, scope) for a scoped def other files still reach (see
+    /// `HunkSem::open_defs`)
+    open_decls: Vec<(usize, String, String)>,
     /// (start_row, end_row, name) per import name, spanning its whole
     /// statement: what a hunk anywhere in the statement can still report
     import_decls: Vec<(usize, usize, String)>,
@@ -1248,6 +1256,13 @@ impl Parsed<'_> {
                 .iter()
                 .filter(|(row, _, _, _)| r0 <= *row && *row <= r1)
                 .map(|(_, name, s, e)| (name.clone(), *s, *e))
+                .collect(),
+            open_defs: self
+                .c
+                .open_decls
+                .iter()
+                .filter(|(row, _, _)| r0 <= *row && *row <= r1)
+                .map(|(_, name, scope)| (name.clone(), scope.clone()))
                 .collect(),
             import_moved: false,
             import_reordered: false,
@@ -2656,6 +2671,8 @@ struct Walker<'a> {
     rst: Option<(usize, RstSections)>,
     /// yaml document names of the last stream read, by that stream's id
     yaml_docs: Option<(usize, HashMap<usize, String>)>,
+    /// the c/c++ classes the file defines, read on first need
+    classes: Option<HashSet<String>>,
 }
 
 impl Collected {
@@ -2909,6 +2926,7 @@ impl<'a> Walker<'a> {
             c: Collected::default(),
             rst: None,
             yaml_docs: None,
+            classes: None,
         }
     }
 
@@ -3282,14 +3300,24 @@ impl<'a> Walker<'a> {
         // A c++/java constructor is not such a run for its own symbol: `A(int)`
         // inside `class A` is a member of `A`, the same as any other method.
         // Its body still sits in `A`, not `A.A`, as an out-of-class `A::A`'s.
-        let same = self.stack.last().is_some_and(|s| s == &own);
+        let same = self.same_run(node, &own);
         let dup = same && !is_constructor(node, spec);
         if !scope_only {
             self.record_symbol(node, sr, &own, dup);
         }
-        if !same {
+        // c++17 `namespace a::b` opens the same scopes as `namespace a {
+        // namespace b`, one segment each
+        let pushed = if same {
+            0
+        } else if scope_only {
+            let segs: Vec<String> = own.split("::").map(str::to_string).collect();
+            let n = segs.len();
+            self.stack.extend(segs);
+            n
+        } else {
             self.stack.push(own);
-        }
+            1
+        };
         self.c.push_def(DefRec {
             s: sr,
             lead: lead_row(node),
@@ -3314,9 +3342,7 @@ impl<'a> Walker<'a> {
             ),
         });
         self.walk_children(node);
-        if !same {
-            self.stack.pop();
-        }
+        self.stack.truncate(self.stack.len() - pushed);
         if let Some(outer) = outer {
             self.stack = outer;
         }
@@ -3353,6 +3379,49 @@ impl<'a> Walker<'a> {
             .push((sr, own.to_string(), text, container));
     }
 
+    /// Extends `scope` by the qualifier of an out-of-class c++ definition;
+    /// records it when it stays open to other files (see `HunkSem::open_defs`).
+    fn qualify(&mut self, node: Node, sr: usize, own: &str, scope: &mut Vec<String>) {
+        let q = qualified_scope(node, self.src);
+        // `int Foam::f()` at file scope may be a namespace's function, which
+        // other files call by its bare name: it stays reachable unless its
+        // qualifier is a class, surely or because this file defines one so
+        // named. A class defined in another file (Foo.H) leaves `Foo::f` open.
+        let open = (scope.is_empty() || q.global)
+            && !q.class
+            && !q.segs.is_empty()
+            && !self.defines_class(node, &q.segs.join("::"));
+        let ctor = is_constructor(node, self.spec);
+        q.place(own, ctor, scope, self.classes(node));
+        if open {
+            let joined = lang::scope_join(self.spec, scope);
+            self.c.open_decls.push((sr, own.to_string(), joined));
+        }
+    }
+
+    /// Only a def directly under a def (a wrapper) or a constructor repeats
+    /// the enclosing name: `struct Foo` inside `namespace Foo {` is Foo.Foo.
+    fn same_run(&self, node: Node, own: &str) -> bool {
+        self.stack.last().is_some_and(|s| s == own)
+            && (node.parent().is_some_and(|p| self.spec.is_def(p.kind()))
+                || is_constructor(node, self.spec))
+    }
+
+    fn defines_class(&mut self, node: Node, name: &str) -> bool {
+        self.classes(node).contains(name)
+    }
+
+    fn classes(&mut self, node: Node) -> &HashSet<String> {
+        let src = self.src;
+        self.classes.get_or_insert_with(|| {
+            let mut root = node;
+            while let Some(p) = root.parent() {
+                root = p;
+            }
+            class_names(root, src)
+        })
+    }
+
     /// The symbol entry for a definition — unless it is a wrapper that
     /// delegates its name to an inner def (python's decorated_definition ->
     /// `definition` field): that is not itself the defining node, and the
@@ -3379,7 +3448,7 @@ impl<'a> Walker<'a> {
         let owner = object_owner(node, self.src);
         let property = owner.is_some();
         scope.extend(owner);
-        scope.extend(qualified_scope(node, self.src));
+        self.qualify(node, sr, own, &mut scope);
         let ctor = is_constructor(node, spec)
             && scope
                 .last()
@@ -3963,6 +4032,10 @@ fn declarator_ident(node: Node) -> Option<Node> {
         return declarator_ident(past.rest);
     }
     if let Some(n) = node.child_by_field_name("name") {
+        // `a::b::Foo::f` nests one qualified_identifier per segment
+        if n.kind() == "qualified_identifier" {
+            return declarator_ident(n);
+        }
         return Some(n);
     }
     if let Some(d) = node.child_by_field_name("declarator") {
@@ -4052,13 +4125,62 @@ fn past_return_type(node: Node<'_>) -> Option<PastReturn<'_>> {
     past
 }
 
-/// The class of an out-of-class c++ definition. `A::f` may name a namespace,
-/// so only `X<T>::f` and `X::X` / `X::~X` count as class members.
-fn qualified_scope(node: Node, src: &[u8]) -> Vec<String> {
+/// The scope an out-of-class c++ definition names: every qualifier segment
+/// (`a::b::Foo::f` gives `a`, `b`, `Foo`), joined like enclosing scopes
+/// whether a segment is a class or a namespace.
+#[derive(Default)]
+struct Qualifier {
+    segs: Vec<String>,
+    /// the last segment is surely a class: `X<T>::f`, `X<T>::B::f`, or
+    /// `X::X` / `X::~X`
+    class: bool,
+    /// spelled from the global namespace (`::a::f`): no enclosing scope
+    global: bool,
+    /// the first segment is a template, so a class (`Foo<T>::f`)
+    lead_template: bool,
+}
+
+impl Qualifier {
+    /// Appends the segments to the enclosing `scope`. `Foam::kt::S::nu`
+    /// inside `namespace Foam { namespace kt {` names Foam.kt.S: a qualifier
+    /// that starts at an enclosing scope restarts there, unless it starts
+    /// with a class (`Foo<T>::f`, `Foo::Foo()`, `Foo::~Foo()`), found before
+    /// a namespace `Foo`.
+    fn place(self, own: &str, ctor: bool, scope: &mut Vec<String>, classes: &HashSet<String>) {
+        let lead_class = self.lead_template
+            || ctor && self.segs.len() == 1 && self.segs[0] == own.trim_start_matches('~');
+        if self.global {
+            scope.clear();
+        } else if let Some(i) = self
+            .segs
+            .first()
+            .filter(|_| !lead_class)
+            .and_then(|f| restart_at(scope, f, classes))
+        {
+            scope.truncate(i);
+        }
+        scope.extend(self.segs);
+    }
+}
+
+/// Where c++ lookup finds a qualifier's first segment `seg` from inside
+/// `scope`: the innermost level holding a namespace or a file's class so
+/// named (`b` inside `namespace a::b { struct b` is a.b.b, not a.b).
+fn restart_at(scope: &[String], seg: &str, classes: &HashSet<String>) -> Option<usize> {
+    (0..=scope.len()).rev().find(|&i| {
+        let class = match i {
+            0 => seg.to_string(),
+            _ => format!("{}::{seg}", scope[..i].join("::")),
+        };
+        scope.get(i).is_some_and(|s| s == seg) || classes.contains(&class)
+    })
+}
+
+fn qualified_scope(node: Node, src: &[u8]) -> Qualifier {
     qualified_parts(node, src).unwrap_or_default()
 }
 
-fn qualified_parts(node: Node, src: &[u8]) -> Option<Vec<String>> {
+fn qualified_parts(node: Node, src: &[u8]) -> Option<Qualifier> {
     let mut at = node.child_by_field_name("declarator")?;
     while at.kind() != "qualified_identifier" {
         at = match at.child_by_field_name("declarator") {
@@ -4075,18 +4197,66 @@ fn qualified_parts(node: Node, src: &[u8]) -> Option<Vec<String>> {
         }
         at = past.rest;
     }
+    let mut global = false;
     while at.kind() == "qualified_identifier" {
-        let scope = at.child_by_field_name("scope")?;
+        let name = at.child_by_field_name("name")?;
+        let Some(scope) = at.child_by_field_name("scope") else {
+            global = true;
+            at = name;
+            continue;
+        };
         let text = scope.utf8_text(src).ok()?;
         let bare = tidy_ident(text.split('<').next().unwrap_or(text).trim());
-        let name = at.child_by_field_name("name")?;
         levels.push((bare, scope.kind() == "template_type", name));
         at = name;
     }
-    let (bare, templated, name) = levels.last()?;
-    let own = name.utf8_text(src).ok().map(|n| n.trim_start_matches('~'));
-    let class_like = *templated || own == Some(bare.as_str());
-    class_like.then(|| levels.into_iter().map(|(b, _, _)| b).collect())
+    let own = levels
+        .last()
+        .and_then(|(_, _, name)| name.utf8_text(src).ok())
+        .map(|n| n.trim_start_matches('~'));
+    let class = levels.iter().any(|(_, templated, _)| *templated)
+        || levels
+            .last()
+            .is_some_and(|(b, _, _)| own == Some(b.as_str()));
+    Some(Qualifier {
+        lead_template: levels.first().is_some_and(|(_, templated, _)| *templated),
+        segs: levels.into_iter().map(|(b, _, _)| b).collect(),
+        class,
+        global,
+    })
+}
+
+/// The qualified names (`a::Outer::Inner`) of the c/c++ classes, structs and
+/// unions a file defines (with a body: `class A;` only declares one).
+fn class_names(root: Node, src: &[u8]) -> HashSet<String> {
+    let mut out = HashSet::new();
+    let mut todo = vec![(root, String::new())];
+    while let Some((n, path)) = todo.pop() {
+        let kind = n.kind();
+        let scoping = matches!(
+            kind,
+            "class_specifier" | "struct_specifier" | "union_specifier" | "namespace_definition"
+        );
+        let name = n
+            .child_by_field_name("name")
+            .filter(|_| scoping)
+            .and_then(|m| m.utf8_text(src).ok())
+            .map(|t| tidy_ident(t.split('<').next().unwrap_or(t).trim()));
+        let class = kind != "namespace_definition"
+            && name.is_some()
+            && n.child_by_field_name("body").is_some();
+        let inner = match name {
+            Some(name) if path.is_empty() => name,
+            Some(name) => format!("{path}::{name}"),
+            None => path,
+        };
+        if class {
+            out.insert(inner.clone());
+        }
+        let mut cur = n.walk();
+        todo.extend(n.named_children(&mut cur).map(|c| (c, inner.clone())));
+    }
+    out
 }
 
 fn lua_binding_idents(node: Node) -> Vec<Node> {
@@ -6870,6 +7040,23 @@ mod tests {
             .map(|(n, _, _)| n.as_str())
             .collect();
         assert_eq!(hidden, ["A", "A"]);
+    }
+
+    /// `S::f` is S's member and closed; `A::f` may be a namespace's function
+    /// and stays open, keyed by its scope so the two `f`s stay apart. A class
+    /// matches by its qualified name; `T<U>::B` is a class whatever its file.
+    #[test]
+    fn open_defs_are_keyed_by_name_and_scope() {
+        let spec = crate::lang::for_path("a.cpp").expect("cpp");
+        let src = "namespace x { struct Foo {}; }\nstruct S {};\nstruct Outer { struct Inner {}; };\nint A::f() { return 0; }\nint S::f() { return 0; }\nint Foo::g() { return 0; }\nint x::Foo::h() { return 0; }\nint Outer::Inner::k() { return 0; }\nint Inner::m() { return 0; }\ntemplate<class U> int T<U>::B::n() { return 0; }\nint ::A::p() { return 0; }\n";
+        let hunks = compute_hunks_in(Some(spec), "", src);
+        let (_, sems) = analyze(spec, "", src, &hunks, "a.cpp").expect("parsed");
+        let open: Vec<(&str, &str)> = sems
+            .iter()
+            .flat_map(|h| &h.open_defs)
+            .map(|(n, s)| (n.as_str(), s.as_str()))
+            .collect();
+        assert_eq!(open, [("f", "A"), ("g", "Foo"), ("m", "Inner"), ("p", "A")]);
     }
 
     /// `symbol_facts` is one descent doing what two used to. The halves have
