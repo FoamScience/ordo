@@ -2666,6 +2666,9 @@ struct Walker<'a> {
     src: &'a [u8],
     spec: &'a LangSpec,
     stack: Vec<String>,
+    /// how many more entries `stack` holds than defs enclose the walk: an
+    /// out-of-class c++ body sits in its qualifier's scope (see `nesting`)
+    lift: isize,
     c: Collected,
     /// rst sections of the last parent read, by that parent's id
     rst: Option<(usize, RstSections)>,
@@ -2923,6 +2926,7 @@ impl<'a> Walker<'a> {
             src,
             spec,
             stack: vec![],
+            lift: 0,
             c: Collected::default(),
             rst: None,
             yaml_docs: None,
@@ -3125,7 +3129,12 @@ impl<'a> Walker<'a> {
                 }
             }
         }
-        let rec = self.container(node, name, self.stack.len(), ContainerKind::Binding);
+        let rec = self.container(
+            node,
+            name,
+            nesting(&self.stack, self.lift),
+            ContainerKind::Binding,
+        );
         self.c.push_def(rec);
     }
 
@@ -3148,7 +3157,7 @@ impl<'a> Walker<'a> {
         // sits. A `---` document is the opposite: the two `spec` keys of two
         // k8s objects are different keys, and the path has to say so.
         let scopes = kind == ContainerKind::Document;
-        let mut rec = self.container(node, label, self.stack.len(), kind);
+        let mut rec = self.container(node, label, nesting(&self.stack, self.lift), kind);
         if scopes {
             self.stack.push(rec.name.clone());
             rec.name = lang::scope_join(self.spec, &self.stack);
@@ -3170,7 +3179,7 @@ impl<'a> Walker<'a> {
             return false;
         };
         let sr = node.start_position().row;
-        let depth = self.stack.len();
+        let depth = nesting(&self.stack, self.lift);
         // a nested block replaces its parent's entry for the duration, so the
         // qualified name reads `describe "cli" > it "parses flags"` rather than
         // repeating the parent through the language's scope separator
@@ -3199,7 +3208,12 @@ impl<'a> Walker<'a> {
     // falls through: the arguments still hold uses, members and defs
     fn visit_call_container(&mut self, node: Node) {
         if let Some(name) = call_statement_container(node, self.src, self.spec, &self.stack) {
-            let rec = self.container(node, name, self.stack.len(), ContainerKind::Call);
+            let rec = self.container(
+                node,
+                name,
+                nesting(&self.stack, self.lift),
+                ContainerKind::Call,
+            );
             self.c.push_def(rec);
         }
     }
@@ -3286,38 +3300,31 @@ impl<'a> Walker<'a> {
         // definitions. (`namespace_definition` is unique to the c++ grammar,
         // verified against tree-sitter-cpp-0.23.4.)
         let scope_only = kind == "namespace_definition";
-        if !scope_only {
-            self.record_def_rows(node, sr, &own);
-        }
         self.record_member_def(node, sr, &own);
         // enclosing defs before this one
-        let depth = self.stack.len();
+        let depth = nesting(&self.stack, self.lift);
         // collapse runs of nested defs sharing a name in the qualified enclosing
         // name: nested anonymous defs, and python's decorated_definition wrapper
         // whose resolved name (via the `definition` field) duplicates the
         // class/function it wraps.
         //
-        // A c++/java constructor is not such a run for its own symbol: `A(int)`
-        // inside `class A` is a member of `A`, the same as any other method.
-        // Its body still sits in `A`, not `A.A`, as an out-of-class `A::A`'s.
-        let same = self.same_run(node, &own);
-        let dup = same && !is_constructor(node, spec);
-        if !scope_only {
-            self.record_symbol(node, sr, &own, dup);
-        }
-        // c++17 `namespace a::b` opens the same scopes as `namespace a {
-        // namespace b`, one segment each
-        let pushed = if same {
-            0
-        } else if scope_only {
-            let segs: Vec<String> = own.split("::").map(str::to_string).collect();
-            let n = segs.len();
-            self.stack.extend(segs);
-            n
+        // A c++ or java constructor is no such run: `A(int)` inside `class A`
+        // is a member of `A`, and its body sits in `A.A` like any method's.
+        let dup = self.same_run(node, &own) && !is_constructor(node, spec);
+        let placed = if scope_only {
+            None
         } else {
-            self.stack.push(own);
-            1
+            self.record_def_rows(node, sr, &own);
+            self.record_symbol(node, sr, &own, dup)
         };
+        let opened = open_body(
+            &mut self.stack,
+            &mut self.lift,
+            own,
+            dup,
+            scope_only,
+            placed,
+        );
         self.c.push_def(DefRec {
             s: sr,
             lead: lead_row(node),
@@ -3342,7 +3349,7 @@ impl<'a> Walker<'a> {
             ),
         });
         self.walk_children(node);
-        self.stack.truncate(self.stack.len() - pushed);
+        opened.close(&mut self.stack, &mut self.lift);
         if let Some(outer) = outer {
             self.stack = outer;
         }
@@ -3381,8 +3388,19 @@ impl<'a> Walker<'a> {
 
     /// Extends `scope` by the qualifier of an out-of-class c++ definition;
     /// records it when it stays open to other files (see `HunkSem::open_defs`).
-    fn qualify(&mut self, node: Node, sr: usize, own: &str, scope: &mut Vec<String>) {
+    ///
+    /// The scope it names, for its body; `None` without a qualifier.
+    fn qualify(
+        &mut self,
+        node: Node,
+        sr: usize,
+        own: &str,
+        scope: &mut Vec<String>,
+    ) -> Option<Vec<String>> {
         let q = qualified_scope(node, self.src);
+        if q.segs.is_empty() && !q.global {
+            return None;
+        }
         // `int Foam::f()` at file scope may be a namespace's function, which
         // other files call by its bare name: it stays reachable unless its
         // qualifier is a class, surely or because this file defines one so
@@ -3397,6 +3415,7 @@ impl<'a> Walker<'a> {
             let joined = lang::scope_join(self.spec, scope);
             self.c.open_decls.push((sr, own.to_string(), joined));
         }
+        Some(scope.clone())
     }
 
     /// Only a def directly under a def (a wrapper) or a constructor repeats
@@ -3425,14 +3444,21 @@ impl<'a> Walker<'a> {
     /// The symbol entry for a definition — unless it is a wrapper that
     /// delegates its name to an inner def (python's decorated_definition ->
     /// `definition` field): that is not itself the defining node, and the
-    /// inner def it wraps gets the entry.
-    fn record_symbol(&mut self, node: Node, sr: usize, own: &str, dup: bool) {
+    /// inner def it wraps gets the entry. Returns the scope a qualified c++
+    /// definition names, for its body.
+    fn record_symbol(
+        &mut self,
+        node: Node,
+        sr: usize,
+        own: &str,
+        dup: bool,
+    ) -> Option<Vec<String>> {
         let spec = self.spec;
         let delegates = node
             .child_by_field_name("definition")
             .is_some_and(|d| spec.is_def(d.kind()));
         if delegates {
-            return;
+            return None;
         }
         let kind = def_kind(node, spec).unwrap_or_else(|| node.kind());
         // scope excludes a duplicate trailing entry (the wrapper's own push
@@ -3448,7 +3474,7 @@ impl<'a> Walker<'a> {
         let owner = object_owner(node, self.src);
         let property = owner.is_some();
         scope.extend(owner);
-        self.qualify(node, sr, own, &mut scope);
+        let placed = self.qualify(node, sr, own, &mut scope);
         let ctor = is_constructor(node, spec)
             && scope
                 .last()
@@ -3475,6 +3501,7 @@ impl<'a> Walker<'a> {
         self.c
             .sym_decls
             .push((sr, own.to_string(), kind.to_string(), scope));
+        placed
     }
 
     // parameter names are local bindings, not references to outer symbols —
@@ -4123,6 +4150,66 @@ fn past_return_type(node: Node<'_>) -> Option<PastReturn<'_>> {
         at = name;
     }
     past
+}
+
+/// What opening a def's body did to the scope stack, undone on the way out.
+enum Opened {
+    Pushed(usize),
+    /// the stack and lift an out-of-class c++ definition's body replaced
+    Replaced {
+        outer: Vec<String>,
+        lift: isize,
+    },
+}
+
+impl Opened {
+    fn close(self, stack: &mut Vec<String>, lift: &mut isize) {
+        match self {
+            Opened::Pushed(n) => stack.truncate(stack.len() - n),
+            Opened::Replaced { outer, lift: l } => {
+                *stack = outer;
+                *lift = l;
+            }
+        }
+    }
+}
+
+/// How many defs enclose the walk: the stack, less the qualifier segments
+/// an out-of-class c++ body's scope holds beyond its one level of nesting
+/// (`a::b::Foo::baz` nests one deeper, not four).
+fn nesting(stack: &[String], lift: isize) -> usize {
+    stack.len().saturating_add_signed(-lift)
+}
+
+/// Opens a def's body on `stack`. A wrapper's duplicate pushes nothing;
+/// c++17 `namespace a::b` opens the same scopes as `namespace a { namespace
+/// b`, one segment each; an out-of-class `C::run`'s body sits in the scope
+/// its qualifier names (`placed`) plus its name, `C.run`, whatever encloses it.
+fn open_body(
+    stack: &mut Vec<String>,
+    lift: &mut isize,
+    own: String,
+    dup: bool,
+    scope_only: bool,
+    placed: Option<Vec<String>>,
+) -> Opened {
+    if dup {
+        return Opened::Pushed(0);
+    }
+    if let Some(mut placed) = placed {
+        placed.push(own);
+        let shift = placed.len() as isize - (stack.len() as isize + 1);
+        let lift = std::mem::replace(lift, *lift + shift);
+        let outer = std::mem::replace(stack, placed);
+        return Opened::Replaced { outer, lift };
+    }
+    let before = stack.len();
+    if scope_only {
+        stack.extend(own.split("::").map(str::to_string));
+    } else {
+        stack.push(own);
+    }
+    Opened::Pushed(stack.len() - before)
 }
 
 /// The scope an out-of-class c++ definition names: every qualifier segment

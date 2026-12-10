@@ -318,9 +318,9 @@ fn java_constructor_is_scoped_by_its_class() {
 }
 
 #[test]
-fn cpp_constructor_body_is_scoped_by_its_class_once() {
+fn cpp_constructor_body_is_scoped_by_its_constructor() {
     // an in-class constructor's body and an out-of-class `A::A`'s both sit
-    // in `n.A`, as before constructors got their class scope: no `n.A.A`
+    // in `n.A.A`, like any function's body in its function
     let src = "namespace n {\nclass A {\n    A() {\n        struct Local { int v; };\n    }\n};\nA::A(int x) {\n    struct Other { int w; };\n}\n}\n";
     let syms = one("a.H", "", src);
     let scope_of = |name: &str| {
@@ -329,8 +329,23 @@ fn cpp_constructor_body_is_scoped_by_its_class_once() {
             .map(|s| s.scope.clone())
             .unwrap_or_else(|| panic!("{name} missing: {syms:?}"))
     };
-    assert_eq!(scope_of("Local"), Some("n.A".to_string()));
-    assert_eq!(scope_of("Other"), Some("n.A".to_string()));
+    assert_eq!(scope_of("Local"), Some("n.A.A".to_string()));
+    assert_eq!(scope_of("Other"), Some("n.A.A".to_string()));
+    // the constructors themselves stay members of `n.A`, one symbol
+    let ctors: Vec<_> = syms
+        .iter()
+        .filter(|s| s.name == "A" && s.kind == "function_definition")
+        .map(|s| s.scope.as_deref())
+        .collect();
+    assert_eq!(ctors, vec![Some("n.A")]);
+    // and a constructor's body still reaches another file's function
+    let out = run_json(serde_json::json!({ "changes": [
+        { "path": "a.H", "old": "// a\n",
+          "new": "// a\nnamespace n {\nclass A {\n    A() { helper(); }\n};\nA::A(int x) { helper(); }\n}\n" },
+        { "path": "util.H", "old": "// u\n", "new": "// u\nint helper() { return 1; }\n" }
+    ]}));
+    let why: Vec<&str> = out.edges.iter().map(|e| e.why.as_str()).collect();
+    assert_eq!(why, vec!["def→use: helper"]);
     let edited = src
         .replace("int v;", "int v2;")
         .replace("int w;", "int w2;");
@@ -340,7 +355,10 @@ fn cpp_constructor_body_is_scoped_by_its_class_once() {
         .collect();
     assert_eq!(
         enclosing,
-        vec![Some("n.A.Local".to_string()), Some("n.A.Other".to_string())]
+        vec![
+            Some("n.A.A.Local".to_string()),
+            Some("n.A.A.Other".to_string())
+        ]
     );
 }
 
@@ -460,4 +478,169 @@ fn cpp_template_nested_and_declared_qualifiers() {
         "struct Outer { struct Inner { int f(); }; };\nint Outer::Inner::f() { return 0; }\n",
     );
     assert_eq!(got.last(), Some(&fd("f", Some("Outer.Inner"))), "{got:?}");
+}
+
+#[test]
+fn cpp_local_definitions_are_scoped_by_their_function() {
+    // a struct or class inside a function body sits in that function's
+    // scope plus its name, its qualifier included; a lambda adds nothing
+    let src = "\
+namespace p {
+inline void C::run()
+{
+    struct Job { int a; };
+    auto f = [&](int k) { struct L { int q; }; return k; };
+}
+C::C() { struct Inner { int z; }; }
+A::~A() { struct Z { int z; }; }
+void g() { class Local { int w; }; }
+class D {
+    D() { struct In { int i; }; }
+    void m() { struct M { int m; }; }
+};
+namespace granular {
+inline void Regime::pore(int& out,
+                         int x) const
+{
+    if (x) { struct Group { int law, closure; }; }
+}
+}
+}
+";
+    let mut got = scopes(src);
+    got.sort();
+    let def = |n: &str, k: &str, s: &str| (n.to_string(), k.to_string(), Some(s.to_string()));
+    let mut want: Vec<_> = [
+        fd("run", Some("p.C")),
+        fd("C", Some("p.C")),
+        fd("~A", Some("p.A")),
+        fd("g", Some("p")),
+        fd("D", Some("p.D")),
+        fd("m", Some("p.D")),
+        fd("pore", Some("p.granular.Regime")),
+        def("D", "class_specifier", "p"),
+        def("Local", "class_specifier", "p.g"),
+        def("Job", "struct_specifier", "p.C.run"),
+        def("L", "struct_specifier", "p.C.run"),
+        def("Inner", "struct_specifier", "p.C.C"),
+        def("Z", "struct_specifier", "p.A.~A"),
+        def("In", "struct_specifier", "p.D.D"),
+        def("M", "struct_specifier", "p.D.m"),
+        def("Group", "struct_specifier", "p.granular.Regime.pore"),
+    ]
+    .into_iter()
+    .collect();
+    want.sort();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn cpp_local_definitions_follow_the_scope_the_qualifier_names() {
+    // a restated enclosing namespace names that namespace again (`A::f`
+    // inside `namespace A` is A.f, not A.A.f); `::G::h` starts from the
+    // root; a template's arguments drop; a local class's method opens its
+    // own scope
+    let src = "\
+namespace a { namespace b {
+void a::b::Foo::baz() { struct L1 { int q; }; }
+} }
+namespace A {
+void A::f() { struct L2 { int q; }; }
+}
+void x::y::Bar::qux() { struct L3 { int q; }; }
+template <class T> void Foo<T>::t() { struct L4 { int q; }; }
+namespace n {
+void ::G::h() { struct L5 { int q; }; }
+}
+void g() { struct S { void k() { struct L6 { int q; }; } }; }
+";
+    let mut got = scopes(src);
+    got.sort();
+    let st = |n: &str, s: &str| {
+        (
+            n.to_string(),
+            "struct_specifier".to_string(),
+            Some(s.to_string()),
+        )
+    };
+    let mut want = vec![
+        fd("baz", Some("a.b.Foo")),
+        fd("f", Some("A")),
+        fd("qux", Some("x.y.Bar")),
+        fd("t", Some("Foo")),
+        fd("h", Some("G")),
+        fd("g", None),
+        fd("k", Some("g.S")),
+        st("L1", "a.b.Foo.baz"),
+        st("L2", "A.f"),
+        st("L3", "x.y.Bar.qux"),
+        st("L4", "Foo.t"),
+        st("L5", "G.h"),
+        st("S", "g"),
+        st("L6", "g.S.k"),
+    ];
+    want.sort();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn java_constructor_body_is_scoped_by_its_constructor() {
+    // a local class and an anonymous class's method in a constructor sit in
+    // `A.A`, like a method's in `A.m`
+    let syms = one(
+        "A.java",
+        "",
+        "class A {\n    A() {\n        class L { void x() {} }\n        Runnable r = new Runnable() { public void run() {} };\n    }\n    void m() { class M {} }\n}\n",
+    );
+    let mut got: Vec<_> = syms
+        .iter()
+        .map(|s| (s.name.as_str(), s.kind.as_str(), s.scope.as_deref()))
+        .collect();
+    got.sort();
+    assert_eq!(
+        got,
+        vec![
+            ("A", "class_declaration", None),
+            ("A", "constructor_declaration", Some("A")),
+            ("L", "class_declaration", Some("A.A")),
+            ("M", "class_declaration", Some("A.m")),
+            ("m", "method_declaration", Some("A")),
+            ("run", "method_declaration", Some("A.A")),
+            ("x", "method_declaration", Some("A.A.L")),
+        ]
+    );
+}
+
+fn nesting_notes(src: &str) -> Vec<String> {
+    run_json(serde_json::json!({
+        "changes": [{ "path": "a.C", "old": "", "new": src }]
+    }))
+    .files
+    .iter()
+    .flat_map(|f| f.hunks.iter().flat_map(|h| h.notes.clone()))
+    .filter(|n| n.starts_with("deeply nested"))
+    .collect()
+}
+
+#[test]
+fn cpp_qualifier_segments_are_not_nesting() {
+    // `a::b::Foo::baz` nests its body one level, not four: its local struct
+    // is at depth 1, and at depth 3 inside two namespaces
+    assert_eq!(
+        nesting_notes("void a::b::Foo::baz() { struct L { int q; }; }\n"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        nesting_notes(
+            "namespace a { namespace b {\nvoid c::Foo::baz() { struct L { int q; }; }\n} }\n"
+        ),
+        Vec::<String>::new()
+    );
+    // a, g, L, k really enclose M
+    assert_eq!(
+        nesting_notes(
+            "namespace a {\nvoid x::y::F::g()\n{\n    struct L\n    {\n        void k() { struct M { int q; }; }\n    };\n}\n}\n"
+        ),
+        vec!["deeply nested (depth 4)".to_string()]
+    );
 }
