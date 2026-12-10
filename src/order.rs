@@ -977,16 +977,25 @@ fn invert(sets: &[HashSet<String>]) -> HashMap<&str, Vec<usize>> {
 /// Built from `symbols`, which is `defines` minus the names that are not
 /// declarations of this file's own (an import, a test label): those name
 /// something whose scope lives elsewhere, and treating them as file-scope is
-/// what lets an imported name keep resolving across files.
+/// what lets an imported name keep resolving across files. A group that also
+/// holds an open def of the name (`HunkSem::open_defs`) stays reachable by it.
 fn scoped_defs<'a>(flat: &Flat<'a>, group_idx: &[usize]) -> HashSet<(usize, &'a str)> {
     let mut scoped = HashSet::new();
+    let mut open = HashSet::new();
     for (i, s) in flat.sem.iter().enumerate() {
         for sym in &s.symbols {
-            if sym.scope.is_some() {
-                scoped.insert((group_idx[i], sym.name.as_str()));
+            let key = (group_idx[i], sym.name.as_str());
+            if s.open_defs
+                .iter()
+                .any(|(n, sc)| *n == sym.name && sym.scope.as_ref() == Some(sc))
+            {
+                open.insert(key);
+            } else if sym.scope.is_some() {
+                scoped.insert(key);
             }
         }
     }
+    scoped.retain(|k| !open.contains(k));
     scoped
 }
 

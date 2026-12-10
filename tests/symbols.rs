@@ -160,13 +160,13 @@ fn cpp_in_class_constructor_is_scoped_by_its_class() {
 }
 
 #[test]
-fn cpp_function_named_like_its_namespace_keeps_the_namespace_collapsed() {
-    // not a constructor: the old collapse of a def named like its enclosing
-    // scope still applies
+fn cpp_function_named_like_its_namespace_is_scoped_by_it() {
+    // only a def directly under a def (a wrapper) collapses with it: `f` in
+    // `namespace f` is f::f
     let syms = one("a.H", "", "namespace f {\nint f() { return 0; }\n}\n");
     assert_eq!(
         named(&syms, "f"),
-        vec![("function_definition".to_string(), None)]
+        vec![("function_definition".to_string(), Some("f".to_string()))]
     );
 }
 
@@ -189,12 +189,12 @@ fn cpp_function_behind_a_macro_is_named_by_its_declarator() {
         (
             "KOKKOS_INLINE_FUNCTION std::uint64_t Foo::cellKeyOf(int a) { return 0; }",
             "cellKeyOf",
-            None,
+            Some("Foo"),
         ),
         (
             "KOKKOS_INLINE_FUNCTION std::uint64_t ns::Foo::cellKeyOf(int a) { return 0; }",
             "cellKeyOf",
-            None,
+            Some("ns.Foo"),
         ),
         (
             "template <class T> KOKKOS_INLINE_FUNCTION std::uint64_t G<T>::key2() { return 0; }",
@@ -221,8 +221,7 @@ fn cpp_function_behind_a_macro_is_named_by_its_declarator() {
 
 #[test]
 fn cpp_macro_does_not_change_an_out_of_class_definition() {
-    // `Foo::f` may name a namespace, so it carries no scope with or without
-    // the macro (see qualified_scope)
+    // `Foo::f` is scoped by `Foo` with or without the macro
     for plain in [
         "std::uint64_t Foo::cellKeyOf(int a) { return 0; }",
         "template <class T> std::uint64_t G<T>::key2() { return 0; }",
@@ -254,9 +253,53 @@ fn cpp_out_of_class_destructor_and_operator() {
         .iter()
         .map(|s| (s.name.as_str(), s.scope.as_deref()))
         .collect();
-    // a destructor names its class; `A::operator<` may be a namespace's
-    // operator, like any `A::f`
-    assert_eq!(got, vec![("operator<", None), ("~A", Some("A"))]);
+    assert_eq!(got, vec![("operator<", Some("A")), ("~A", Some("A"))]);
+}
+
+#[test]
+fn cpp_qualified_definition_keeps_every_scope_segment() {
+    for src in [
+        "namespace a::b {\nint Foo::bar() { return 0; }\nint Baz::bar() { return 1; }\n}\n",
+        "namespace a { namespace b {\nint Foo::bar() { return 0; }\nint Baz::bar() { return 1; }\n} }\n",
+        "int a::b::Foo::bar() { return 0; }\nint a::b::Baz::bar() { return 1; }\n",
+        "namespace a {\nint b::Foo::bar() { return 0; }\nint b::Baz::bar() { return 1; }\n}\n",
+    ] {
+        let syms = one("a.C", "", src);
+        let mut got: Vec<_> = syms
+            .iter()
+            .map(|s| (s.name.as_str(), s.kind.as_str(), s.scope.as_deref()))
+            .collect();
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                ("bar", "function_definition", Some("a.b.Baz")),
+                ("bar", "function_definition", Some("a.b.Foo")),
+            ],
+            "{src}"
+        );
+    }
+    let syms = one(
+        "a.C",
+        "",
+        "namespace a::b {\nstruct S { int v; };\nint f() { return 0; }\n}\n",
+    );
+    let got: Vec<_> = syms
+        .iter()
+        .map(|s| (s.name.as_str(), s.scope.as_deref()))
+        .collect();
+    assert_eq!(got, vec![("S", Some("a.b")), ("f", Some("a.b"))]);
+    // a qualifier spelled from an enclosing namespace does not repeat it
+    let syms = one(
+        "a.C",
+        "",
+        "namespace Foam { namespace kt {\nFoam::scalar Foam::kt::\nSchaeffer::nu\n(\n    int a\n) const\n{\n    return 1;\n}\n} }\n",
+    );
+    let got: Vec<_> = syms
+        .iter()
+        .map(|s| (s.name.as_str(), s.scope.as_deref()))
+        .collect();
+    assert_eq!(got, vec![("nu", Some("Foam.kt.Schaeffer"))]);
 }
 
 #[test]
@@ -299,4 +342,122 @@ fn cpp_constructor_body_is_scoped_by_its_class_once() {
         enclosing,
         vec![Some("n.A.Local".to_string()), Some("n.A.Other".to_string())]
     );
+}
+
+fn scopes(src: &str) -> Vec<(String, String, Option<String>)> {
+    one("a.C", "", src)
+        .into_iter()
+        .map(|s| (s.name, s.kind, s.scope))
+        .collect()
+}
+
+fn fd(name: &str, scope: Option<&str>) -> (String, String, Option<String>) {
+    (
+        name.to_string(),
+        "function_definition".to_string(),
+        scope.map(str::to_string),
+    )
+}
+
+#[test]
+fn cpp_global_qualifier_drops_the_enclosing_scope() {
+    for (src, scope) in [
+        ("int ::a::Foo::f() { return 0; }\n", Some("a.Foo")),
+        ("int ::Foo::f() { return 0; }\n", Some("Foo")),
+        (
+            "namespace n { int ::Foo::f() { return 0; } }\n",
+            Some("Foo"),
+        ),
+        ("int ::f() { return 0; }\n", None),
+    ] {
+        assert_eq!(scopes(src), vec![fd("f", scope)], "{src}");
+    }
+}
+
+/// A qualifier restarts at the innermost enclosing scope its first segment
+/// names, whichever level that is; `Foo::Foo()`, `Foo::~Foo()` and
+/// `Foo<T>::f` in `namespace Foo` name class Foo::Foo, `int Foo::Foo()` is
+/// the namespace's function.
+#[test]
+fn cpp_qualifier_restart_at_an_enclosing_scope() {
+    for (src, name, scope) in [
+        (
+            "namespace a { namespace b { int a::Foo::f() { return 0; } } }\n",
+            "f",
+            Some("a.Foo"),
+        ),
+        (
+            "namespace a { namespace b { int b::Foo::f() { return 0; } } }\n",
+            "f",
+            Some("a.b.Foo"),
+        ),
+        (
+            "namespace b { int a::b::f() { return 0; } }\n",
+            "f",
+            Some("b.a.b"),
+        ),
+        (
+            "namespace Foo { int Foo::Foo() { return 0; } }\n",
+            "Foo",
+            Some("Foo"),
+        ),
+        ("namespace Foo { Foo::Foo() { } }\n", "Foo", Some("Foo.Foo")),
+        (
+            "namespace Foo { Foo::~Foo() { } }\n",
+            "~Foo",
+            Some("Foo.Foo"),
+        ),
+        (
+            "namespace Foo { template<class T> int Foo<T>::f() { return 0; } }\n",
+            "f",
+            Some("Foo.Foo"),
+        ),
+    ] {
+        assert_eq!(scopes(src), vec![fd(name, scope)], "{src}");
+    }
+}
+
+/// A class named like its enclosing namespace is a scope of its own.
+#[test]
+fn cpp_class_named_like_its_namespace() {
+    let names = |src: &str| -> Vec<(String, Option<String>)> {
+        let mut got: Vec<_> = one("a.C", "", src)
+            .into_iter()
+            .map(|s| (s.name, s.scope))
+            .collect();
+        got.sort();
+        got
+    };
+    let some = |s: &str| Some(s.to_string());
+    assert_eq!(
+        names("namespace a::b { struct b { int f(); }; int b::f() { return 0; } }\n"),
+        vec![
+            ("b".to_string(), some("a.b")),
+            ("f".to_string(), some("a.b.b"))
+        ]
+    );
+    assert_eq!(
+        names("namespace Foo { struct Foo { Foo(); int f(); }; }\n"),
+        vec![("Foo".to_string(), some("Foo"))]
+    );
+}
+
+#[test]
+fn cpp_template_nested_and_declared_qualifiers() {
+    assert_eq!(
+        scopes("template<class T> int A<T>::B::f() { return 0; }\n"),
+        vec![fd("f", Some("A.B"))]
+    );
+    assert_eq!(
+        scopes("int Foo::bar() const;\n"),
+        vec![(
+            "bar".to_string(),
+            "function_declaration".to_string(),
+            Some("Foo".to_string())
+        )]
+    );
+    let got = scopes(
+        "struct Outer { struct Inner { int f(); }; };\nint Outer::Inner::f() { return 0; }\n",
+    );
+    assert_eq!(got.last(), Some(&fd("f", Some("Outer.Inner"))), "{got:?}");
 }
