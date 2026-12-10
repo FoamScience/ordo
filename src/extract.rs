@@ -3278,11 +3278,16 @@ impl<'a> Walker<'a> {
         // name: nested anonymous defs, and python's decorated_definition wrapper
         // whose resolved name (via the `definition` field) duplicates the
         // class/function it wraps.
-        let dup = self.stack.last().is_some_and(|s| s == &own);
+        //
+        // A c++/java constructor is not such a run for its own symbol: `A(int)`
+        // inside `class A` is a member of `A`, the same as any other method.
+        // Its body still sits in `A`, not `A.A`, as an out-of-class `A::A`'s.
+        let same = self.stack.last().is_some_and(|s| s == &own);
+        let dup = same && !is_constructor(node, spec);
         if !scope_only {
             self.record_symbol(node, sr, &own, dup);
         }
-        if !dup {
+        if !same {
             self.stack.push(own);
         }
         self.c.push_def(DefRec {
@@ -3309,7 +3314,7 @@ impl<'a> Walker<'a> {
             ),
         });
         self.walk_children(node);
-        if !dup {
+        if !same {
             self.stack.pop();
         }
         if let Some(outer) = outer {
@@ -3375,7 +3380,7 @@ impl<'a> Walker<'a> {
         let property = owner.is_some();
         scope.extend(owner);
         scope.extend(qualified_scope(node, self.src));
-        let ctor = matches!(spec.name, "cpp" | "java")
+        let ctor = is_constructor(node, spec)
             && scope
                 .last()
                 .is_some_and(|s| s.split('<').next() == Some(own));
@@ -3954,6 +3959,9 @@ fn target_idents(node: Node) -> Vec<Node> {
 // c/cpp/java: unwrap a `declarator` field chain (pointer/init/array
 // declarator, java's variable_declarator) down to the leaf name identifier.
 fn declarator_ident(node: Node) -> Option<Node> {
+    if let Some(past) = past_return_type(node) {
+        return declarator_ident(past.rest);
+    }
     if let Some(n) = node.child_by_field_name("name") {
         return Some(n);
     }
@@ -3977,6 +3985,73 @@ fn declarator_ident(node: Node) -> Option<Node> {
     lang::is_ident(node.kind()).then_some(node)
 }
 
+/// Shaped like a constructor, for a def named like its class: java's own
+/// kind, or a c++ function defined in a class body (a template's included),
+/// or one without a return type (`A::A()`). `void ns::ns()` is neither.
+/// A macro before an out-of-class `A::A` reads as a return type, so that one
+/// does not count.
+fn is_constructor(node: Node, spec: &LangSpec) -> bool {
+    match spec.name {
+        "java" => node.kind() == "constructor_declaration",
+        "cpp" => {
+            let mut p = node.parent();
+            while let Some(t) = p.filter(|t| t.kind() == "template_declaration") {
+                p = t.parent();
+            }
+            node.kind() == "function_definition"
+                && (p.is_some_and(|p| p.kind() == "field_declaration_list")
+                    || node.child_by_field_name("type").is_none())
+        }
+        _ => false,
+    }
+}
+
+/// What a c++ declarator holds past the return type tree-sitter folded into
+/// it. `MACRO std::uint64_t f(…)` takes the macro for the return type and
+/// reads `std::uint64_t f` as one qualified name; tree-sitter-cpp 0.23
+/// recovers in one of three shapes, each pinned in tests/symbols.rs:
+/// an invented `::` (`uint64_t f`), an ERROR holding the first class segment
+/// (`uint64_t Foo::f`), or that ERROR inside a template type
+/// (`uint64_t G<T>::f`). There is no structural route around the recovery:
+/// with the macro taken as the type, the declarator is the only place the
+/// return type can sit.
+struct PastReturn<'t> {
+    /// the first class segment, when an ERROR holds it
+    lead: Option<(Node<'t>, bool)>,
+    /// the declarator after the return type: `f`, or `Bar::f`
+    rest: Node<'t>,
+}
+
+fn error_ident(n: Node) -> Option<Node> {
+    let mut cur = n.walk();
+    let err = n.children(&mut cur).find(|c| c.kind() == "ERROR")?;
+    err.named_child(0).filter(|i| lang::is_ident(i.kind()))
+}
+
+fn past_return_type(node: Node<'_>) -> Option<PastReturn<'_>> {
+    let mut at = node;
+    let mut past = None;
+    while at.kind() == "qualified_identifier" {
+        let name = at.child_by_field_name("name")?;
+        let scope = at.child_by_field_name("scope")?;
+        let mut cur = at.walk();
+        let invented = at
+            .children(&mut cur)
+            .any(|c| c.kind() == "::" && c.is_missing());
+        let lead = error_ident(at).map(|e| (e, false)).or_else(|| {
+            (scope.kind() == "template_type")
+                .then(|| error_ident(scope))
+                .flatten()
+                .map(|e| (e, true))
+        });
+        if invented || lead.is_some() {
+            past = Some(PastReturn { lead, rest: name });
+        }
+        at = name;
+    }
+    past
+}
+
 /// The class of an out-of-class c++ definition. `A::f` may name a namespace,
 /// so only `X<T>::f` and `X::X` / `X::~X` count as class members.
 fn qualified_scope(node: Node, src: &[u8]) -> Vec<String> {
@@ -3992,19 +4067,26 @@ fn qualified_parts(node: Node, src: &[u8]) -> Option<Vec<String>> {
             None => return None,
         };
     }
-    let mut parts = vec![];
-    let mut class_like = false;
+    // (segment, is a template, the name it qualifies)
+    let mut levels = vec![];
+    if let Some(past) = past_return_type(at) {
+        if let Some((lead, templated)) = past.lead {
+            levels.push((lead.utf8_text(src).ok()?.to_string(), templated, past.rest));
+        }
+        at = past.rest;
+    }
     while at.kind() == "qualified_identifier" {
         let scope = at.child_by_field_name("scope")?;
         let text = scope.utf8_text(src).ok()?;
         let bare = tidy_ident(text.split('<').next().unwrap_or(text).trim());
         let name = at.child_by_field_name("name")?;
-        let own = name.utf8_text(src).ok().map(|n| n.trim_start_matches('~'));
-        class_like = scope.kind() == "template_type" || own == Some(bare.as_str());
-        parts.push(bare);
+        levels.push((bare, scope.kind() == "template_type", name));
         at = name;
     }
-    class_like.then_some(parts)
+    let (bare, templated, name) = levels.last()?;
+    let own = name.utf8_text(src).ok().map(|n| n.trim_start_matches('~'));
+    let class_like = *templated || own == Some(bare.as_str());
+    class_like.then(|| levels.into_iter().map(|(b, _, _)| b).collect())
 }
 
 fn lua_binding_idents(node: Node) -> Vec<Node> {
@@ -6770,7 +6852,25 @@ fn ident_text_rows(node: Node, src: &[u8]) -> Vec<(usize, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{def_nodes, squeeze, symbol_facts};
+    use super::{analyze, compute_hunks_in, def_nodes, squeeze, symbol_facts};
+
+    /// A constructor is seen from nowhere (its `local_defs` span is `(1, 0)`):
+    /// a use of `A` means the class. A free function named like its
+    /// namespace, `void ns::ns()`, is no constructor and stays visible.
+    #[test]
+    fn only_a_constructor_is_seen_from_nowhere() {
+        let spec = crate::lang::for_path("a.cpp").expect("cpp");
+        let src = "namespace ns { void ns(); }\nvoid ns::ns() {}\nclass A {\n    A() {}\n};\nA::A(int x) {}\n";
+        let hunks = compute_hunks_in(Some(spec), "", src);
+        let (_, sems) = analyze(spec, "", src, &hunks, "a.cpp").expect("parsed");
+        let hidden: Vec<&str> = sems
+            .iter()
+            .flat_map(|h| &h.local_defs)
+            .filter(|(_, s, e)| (*s, *e) == (1, 0))
+            .map(|(n, _, _)| n.as_str())
+            .collect();
+        assert_eq!(hidden, ["A", "A"]);
+    }
 
     /// `symbol_facts` is one descent doing what two used to. The halves have
     /// different stopping rules — rows stop at an import, bodies do not — so
