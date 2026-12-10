@@ -4,6 +4,7 @@ use std::fmt::Write;
 fn main() {
     go_template();
     lean();
+    foam();
     hunch_model();
 }
 
@@ -57,6 +58,30 @@ fn lean() {
 }
 #[cfg(not(feature = "lean"))]
 fn lean() {}
+
+// OpenFOAM dictionaries, behind the `foam` feature; see
+// grammars/tree-sitter-foam/README.md.
+#[cfg(feature = "foam")]
+fn foam() {
+    let dir = std::path::Path::new("grammars/tree-sitter-foam/src");
+    println!("cargo:rerun-if-changed={}", dir.join("parser.c").display());
+    println!("cargo:rerun-if-changed={}", dir.join("scanner.c").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        dir.join("tree_sitter").display()
+    );
+    cc::Build::new()
+        .include(dir)
+        .file(dir.join("parser.c"))
+        .file(dir.join("scanner.c"))
+        .flag_if_supported("-Wno-unused-parameter")
+        .flag_if_supported("-Wno-unused-but-set-variable")
+        // upstream's keyword lexer never jumps to START_LEXER's `next_state`
+        .flag_if_supported("-Wno-unused-label")
+        .compile("tree-sitter-foam");
+}
+#[cfg(not(feature = "foam"))]
+fn foam() {}
 
 // hunch's trained heads (scripts/hunch-train.py) as static arrays, so the
 // engine never parses JSON for them: each head's trees become one node list

@@ -5443,23 +5443,32 @@ fn cmake_first_arg(node: Node, src: &[u8]) -> Option<String> {
 // grammars label no fields, so their key is the first `*_key`/`*_name` child.
 // Quotes are stripped so `"image"` and `image` name the same key.
 fn config_key_name(node: Node, src: &[u8]) -> Option<String> {
-    let key = node.child_by_field_name("key").or_else(|| {
-        let mut cur = node.walk();
-        let found = node.named_children(&mut cur).find(|c| {
-            matches!(
-                c.kind(),
-                // toml
-                "bare_key" | "quoted_key" | "dotted_key"
+    // foam: `endTime 1;` names its key in a `keyword` field
+    let keyword = || {
+        (node.language().name() == Some("foam"))
+            .then(|| node.child_by_field_name("keyword"))
+            .flatten()
+    };
+    let key = node
+        .child_by_field_name("key")
+        .or_else(keyword)
+        .or_else(|| {
+            let mut cur = node.walk();
+            let found = node.named_children(&mut cur).find(|c| {
+                matches!(
+                    c.kind(),
+                    // toml
+                    "bare_key" | "quoted_key" | "dotted_key"
                     // ini: `[user]` and `name = A B`
                     | "section_name" | "setting_name"
                     // nix: `meta.description = …` — the whole dotted path
                     | "attrpath"
                     // jsonnet: `name: …`, `"quoted": …`
                     | "field_name"
-            )
-        });
-        found
-    })?;
+                )
+            });
+            found
+        })?;
     // ini wraps the name in its delimiters — `section_name` spans `[user]\n`,
     // with the bare name under a `text` child
     let key = key
