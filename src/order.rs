@@ -2349,7 +2349,7 @@ fn def_frags(v: &DefVerbs, s: &HunkSem, prose: bool) -> Vec<String> {
         if items.is_empty() {
             continue;
         }
-        let list = name_list(items);
+        let list = name_list(&shown(s, items));
         let label = if prose {
             prose_noun(items.len(), &list)
         } else {
@@ -2359,10 +2359,13 @@ fn def_frags(v: &DefVerbs, s: &HunkSem, prose: bool) -> Vec<String> {
     }
     frags.extend(valued);
     if !v.marked.is_empty() {
-        frags.push(format!("changes {}", name_list(&v.marked)));
+        frags.push(format!("changes {}", name_list(&shown(s, &v.marked))));
     }
     if !v.decorated.is_empty() {
-        frags.push(format!("adds decorator to {}", name_list(&v.decorated)));
+        frags.push(format!(
+            "adds decorator to {}",
+            name_list(&shown(s, &v.decorated))
+        ));
     }
     // "changes signature of f" only for something that *has* a signature.
     // A value touched on its own declaration line — a cmake `set()`, a
@@ -2381,6 +2384,7 @@ fn def_frags(v: &DefVerbs, s: &HunkSem, prose: bool) -> Vec<String> {
         } else {
             "signature"
         };
+        let sig = shown(s, &sig);
         let named = match sig[..] {
             [nm] => signature_intent(s, nm),
             _ => None,
@@ -2389,13 +2393,42 @@ fn def_frags(v: &DefVerbs, s: &HunkSem, prose: bool) -> Vec<String> {
     }
     if !plain.is_empty() {
         frags.push(
-            value_phrase(s, &plain).unwrap_or_else(|| format!("changes {}", name_list(&plain))),
+            value_phrase(s, &plain)
+                .unwrap_or_else(|| format!("changes {}", name_list(&shown(s, &plain)))),
         );
     }
     if !v.type_changed.is_empty() {
-        frags.push(format!("changes type {}", name_list(&v.type_changed)));
+        frags.push(format!(
+            "changes type {}",
+            name_list(&shown(s, &v.type_changed))
+        ));
     }
     frags
+}
+
+/// The names as a rationale shows them: a def spelled with a qualifier keeps
+/// its last segment (`Schaeffer::nu`). A name the hunk defines both ways, or
+/// under two qualifiers, is listed once per spelling: `f, A::f`.
+fn shown<'x>(s: &'x HunkSem, names: &[&'x str]) -> Vec<&'x str> {
+    let mut out: Vec<&str> = vec![];
+    for d in names {
+        let mut quals: Vec<&str> = vec![];
+        for (_, q) in s.qualified_names.iter().filter(|(n, _)| n == d) {
+            if !quals.contains(&q.as_str()) {
+                quals.push(q);
+            }
+        }
+        let defs = s.symbols.iter().filter(|sy| sy.name == *d).count();
+        if quals.is_empty() || defs > quals.len() {
+            quals.insert(0, d);
+        }
+        for q in quals {
+            if !out.contains(&q) {
+                out.push(q);
+            }
+        }
+    }
+    out
 }
 
 // provenance: a defined symbol used by another group. Name the symbol only
@@ -2991,6 +3024,9 @@ fn value_phrase(s: &HunkSem, names: &[&str]) -> Option<String> {
     let ([name], Some(c)) = (names, s.single.as_ref()) else {
         return None;
     };
+    let [shown_name] = shown(s, &[*name])[..] else {
+        return None;
+    };
     let declares_it = c
         .lhs
         .as_deref()?
@@ -3005,7 +3041,7 @@ fn value_phrase(s: &HunkSem, names: &[&str]) -> Option<String> {
         _ => None,
     };
     let (old, new) = (side(&c.old)?, side(&c.new)?);
-    (old != new).then(|| format!("changes {name}: {old} → {new}"))
+    (old != new).then(|| format!("changes {shown_name}: {old} → {new}"))
 }
 
 // a direction and a size. A pure deletion of body lines (no tracked

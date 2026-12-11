@@ -125,7 +125,7 @@ fn inline_anonymous_callback_is_not_a_definition() {
 fn named(syms: &[Symbol], name: &str) -> Vec<(String, Option<String>)> {
     let mut v: Vec<_> = syms
         .iter()
-        .filter(|s| s.name == name && s.kind != "class_specifier" && s.kind != "class_declaration")
+        .filter(|s| s.name == name)
         .map(|s| (s.kind.clone(), s.scope.clone()))
         .collect();
     v.sort();
@@ -136,27 +136,53 @@ fn fns(scope: &str, n: usize) -> Vec<(String, Option<String>)> {
     vec![("function_definition".to_string(), Some(scope.to_string())); n]
 }
 
+/// A class `name` in `outer` and its one constructor, as `named` lists them.
+fn class_and_ctor(outer: Option<&str>, name: &str) -> Vec<(String, Option<String>)> {
+    let inner = outer.map_or(name.to_string(), |o| format!("{o}.{name}"));
+    let mut v = vec![("class_specifier".to_string(), outer.map(str::to_string))];
+    v.extend(fns(&inner, 1));
+    v
+}
+
 #[test]
 fn cpp_in_class_constructor_is_scoped_by_its_class() {
     let ctor = |body: &str| {
         let src = format!("namespace n {{ namespace m {{\nclass A {{\npublic:\n    {body}\n    double v;\n}};\n}} }}\n");
         named(&one("a.H", "", &src), "A")
     };
-    assert_eq!(ctor("A(int x) {}"), fns("n.m.A", 1));
-    assert_eq!(ctor("explicit A(double y) : v(y) {}"), fns("n.m.A", 1));
-    assert_eq!(ctor("template <class T> A(T t) {}"), fns("n.m.A", 1));
-    assert_eq!(ctor("KOKKOS_INLINE_FUNCTION A() {}"), fns("n.m.A", 1));
+    for body in [
+        "A(int x) {}",
+        "explicit A(double y) : v(y) {}",
+        "template <class T> A(T t) {}",
+        "KOKKOS_INLINE_FUNCTION A() {}",
+        "#ifdef X\n    A(int x) {}\n#endif",
+        "#ifdef X\n    KOKKOS_INLINE_FUNCTION A() {}\n#endif",
+        "#ifdef X\n    template <class T> KOKKOS_FUNCTION A(T t) {}\n#endif",
+    ] {
+        assert_eq!(ctor(body), class_and_ctor(Some("n.m"), "A"), "{body}");
+    }
 
     let syms = one(
         "a.H",
         "",
         "namespace n {\nclass A {\n    A() {}\n    ~A() {}\n    class In { In(int) {} };\n};\n}\nclass Wizard {\npublic:\n    explicit Wizard(int a) : x(a) {}\n    int x;\n};\n",
     );
-    assert_eq!(named(&syms, "A"), fns("n.A", 1));
+    assert_eq!(named(&syms, "A"), class_and_ctor(Some("n"), "A"));
     assert_eq!(named(&syms, "~A"), fns("n.A", 1));
-    assert_eq!(named(&syms, "In"), fns("n.A.In", 1));
-    assert_eq!(named(&syms, "Wizard"), fns("Wizard", 1));
+    assert_eq!(named(&syms, "In"), class_and_ctor(Some("n.A"), "In"));
+    assert_eq!(named(&syms, "Wizard"), class_and_ctor(None, "Wizard"));
     assert_eq!(syms.len(), 7, "{syms:?}");
+
+    let ext = one(
+        "a.H",
+        "",
+        "extern \"C++\" {\nstruct A { A() {} };\nA::A(int) {}\n}\n",
+    );
+    let fd = ("function_definition".to_string(), Some("A".to_string()));
+    assert_eq!(
+        named(&ext, "A"),
+        vec![fd, ("struct_specifier".to_string(), None)]
+    );
 }
 
 #[test]
@@ -209,6 +235,36 @@ fn cpp_function_behind_a_macro_is_named_by_its_declarator() {
         ),
         ("a::b::C* mk() { return 0; }", "mk", None),
         ("a::b::C& mk2() { return c; }", "mk2", None),
+        ("KOKKOS_FUNCTION a::b::C* mk() { return 0; }", "mk", None),
+        ("KOKKOS_FUNCTION a::b::C& mk2() { return c; }", "mk2", None),
+        // a mixed-case macro is not blanked: these take PastReturn's route
+        ("MyMac a::b::C* mk() { return 0; }", "mk", None),
+        ("MyMac a::b::C& mk2() { return c; }", "mk2", None),
+        (
+            "MyMac std::uint64_t Foo::f() { return 0; }",
+            "f",
+            Some("Foo"),
+        ),
+        (
+            "template <class T> MyMac std::uint64_t G<T>::key2() { return 0; }",
+            "key2",
+            Some("G"),
+        ),
+        // the class an ERROR holds survives a `::` without a scope after it
+        (
+            "MyMac std::uint64_t Foo:: ::f() { return 0; }",
+            "f",
+            Some("Foo"),
+        ),
+        // broken source with a real return type is no macro's recovery: its
+        // ERROR is no class segment
+        ("int Foo::bar baz::f() { return 0; }", "f", Some("Foo.bar")),
+        // an ERROR of two names holds no one class segment
+        (
+            "MyMac std::uint64_t Foo Bar::f() { return 0; }",
+            "f",
+            Some("std.uint64_t"),
+        ),
     ];
     for (src, name, scope) in cases {
         let syms = one("a.H", "", &format!("{src}\n"));
@@ -376,17 +432,17 @@ fn cpp_names_no_macro_blanks_stay_put_in_a_file_with_an_error() {
 #[test]
 fn cpp_macro_does_not_change_an_out_of_class_definition() {
     // `Foo::f` is scoped by `Foo` with or without the macro
-    for plain in [
-        "std::uint64_t Foo::cellKeyOf(int a) { return 0; }",
-        "template <class T> std::uint64_t G<T>::key2() { return 0; }",
+    for (plain, with) in [
+        (
+            "std::uint64_t Foo::cellKeyOf(int a) { return 0; }\n",
+            "KOKKOS_INLINE_FUNCTION std::uint64_t Foo::cellKeyOf(int a) { return 0; }\n",
+        ),
+        (
+            "template <class T> std::uint64_t G<T>::key2() { return 0; }\n",
+            "template <class T> KOKKOS_INLINE_FUNCTION std::uint64_t G<T>::key2() { return 0; }\n",
+        ),
     ] {
-        let with = match plain.split_once("> ") {
-            Some((tpl, rest)) if plain.starts_with("template") => {
-                format!("{tpl}> KOKKOS_INLINE_FUNCTION {rest}\n")
-            }
-            _ => format!("KOKKOS_INLINE_FUNCTION {plain}\n"),
-        };
-        let (a, b) = (one("a.H", "", &format!("{plain}\n")), one("a.H", "", &with));
+        let (a, b) = (one("a.H", "", plain), one("a.H", "", with));
         let key = |v: &[Symbol]| {
             v.iter()
                 .map(|s| (s.name.clone(), s.scope.clone()))
@@ -611,6 +667,13 @@ fn cpp_class_named_like_its_namespace() {
     assert_eq!(
         names("namespace Foo { struct Foo { Foo(); int f(); }; }\n"),
         vec![("Foo".to_string(), some("Foo"))]
+    );
+    assert_eq!(
+        names("namespace Foo { class Foo { int g(); }; int Foo::g() { return 0; } }\n"),
+        vec![
+            ("Foo".to_string(), some("Foo")),
+            ("g".to_string(), some("Foo.Foo"))
+        ]
     );
 }
 
