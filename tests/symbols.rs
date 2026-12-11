@@ -861,3 +861,214 @@ fn cpp_qualifier_segments_are_not_nesting() {
         vec!["deeply nested (depth 4)".to_string()]
     );
 }
+
+fn sorted(src: &str) -> Vec<(String, String, Option<String>)> {
+    let mut v = scopes(src);
+    v.sort();
+    v
+}
+
+fn spec(kind: &str, name: &str, scope: Option<&str>) -> (String, String, Option<String>) {
+    (
+        name.to_string(),
+        kind.to_string(),
+        scope.map(str::to_string),
+    )
+}
+
+/// The heads of a class a macro exports, and the class each is.
+const EXPORTED: &[(&str, &str)] = &[
+    ("class API Foo", "class_specifier"),
+    ("class Exp Foo", "class_specifier"),
+    ("struct API Foo", "struct_specifier"),
+    ("union API Foo", "union_specifier"),
+    ("class API Foo : public Bar", "class_specifier"),
+    ("class Exp Foo : public A, private B", "class_specifier"),
+    (
+        "class API Foo : public A, public ns::B<int>, C",
+        "class_specifier",
+    ),
+    ("class Exp Foo final", "class_specifier"),
+    ("class EXP Foo final : public Bar", "class_specifier"),
+    (
+        "class api_export Foo final : public A, public B",
+        "class_specifier",
+    ),
+    ("struct API Foo final : A, B", "struct_specifier"),
+    ("struct Exp Foo : public A, private B", "struct_specifier"),
+    ("union API Foo final", "union_specifier"),
+    (
+        "template <class T>\nclass API Foo : public Bar<T>",
+        "class_specifier",
+    ),
+];
+
+/// `{head} {body};` at top level, in a namespace and in a class, with the
+/// scope `Foo` gets and the symbols the wrapper adds.
+fn wraps(head: &str, body: &str) -> Vec<(String, Option<&'static str>)> {
+    vec![
+        (format!("{head} {body};\n"), None),
+        (format!("namespace n {{\n{head} {body};\n}}\n"), Some("n")),
+        (
+            format!("class O {{\n{head} {body};\n    int h() {{ return 3; }}\n}};\n"),
+            Some("O"),
+        ),
+    ]
+}
+
+fn around(outer: Option<&str>) -> Vec<(String, String, Option<String>)> {
+    match outer {
+        Some("O") => vec![spec("class_specifier", "O", None), fd("h", Some("O"))],
+        _ => vec![],
+    }
+}
+
+/// `class API Foo …`, a class a macro exports, is the class `Foo` with its
+/// members, whatever follows the name; `final` is no symbol.
+#[test]
+fn cpp_macro_exported_class_is_a_class_with_its_members() {
+    let members = "{\npublic:\n    Foo() {}\n    int f() { return 1; }\n    struct In { int g() { return 2; } };\n}";
+    for &(head, kind) in EXPORTED {
+        for (src, outer) in wraps(head, members) {
+            let own = outer.map_or("Foo".to_string(), |o| format!("{o}.Foo"));
+            let mut want = vec![
+                spec(kind, "Foo", outer),
+                fd("Foo", Some(&own)),
+                fd("f", Some(&own)),
+                spec("struct_specifier", "In", Some(&own)),
+                fd("g", Some(&format!("{own}.In"))),
+            ];
+            want.extend(around(outer));
+            want.sort();
+            assert_eq!(sorted(&src), want, "{src}");
+        }
+    }
+}
+
+/// The macro in a head of `EXPORTED`.
+fn macro_of(head: &str) -> &str {
+    let words: Vec<&str> = head.split_whitespace().collect();
+    let at = words
+        .iter()
+        .rposition(|w| matches!(*w, "class" | "struct" | "union"))
+        .expect("a class head");
+    words[at + 1]
+}
+
+/// `src` reports what it does without `mac`.
+fn as_without(src: &str, mac: &str) {
+    let bare = src.replace(&format!(" {mac} "), " ");
+    assert_eq!(sorted(src), sorted(&bare), "{src}");
+}
+
+/// An exported class with an empty body, or none, reports what it does
+/// without its macro, when the file exports a class through that macro, or
+/// the macro is spelled like an export macro.
+#[test]
+fn cpp_macro_exported_class_empty_or_only_declared() {
+    for &(head, _) in EXPORTED {
+        let mac = macro_of(head);
+        let seen = format!("class {mac} Seen : public S {{ int s() {{ return 0; }} }};\n");
+        let forward = !head.contains(':') && !head.contains("final");
+        for body in ["{}", ""].into_iter().filter(|b| !b.is_empty() || forward) {
+            for (src, _) in wraps(head, body) {
+                as_without(&format!("{seen}{src}int z() {{ return 0; }}\n"), mac);
+            }
+        }
+    }
+    for mac in ["API", "GEO_API", "FOAM_EXPORT", "MY_DLL"] {
+        for head in [format!("class {mac} Foo"), format!("struct {mac} Foo")] {
+            for body in ["{}", ""] {
+                for (src, _) in wraps(&head, body) {
+                    as_without(&src, mac);
+                }
+            }
+        }
+    }
+}
+
+/// A variable of an elaborated type, which reads like a class a macro
+/// exports with no body, reports what it did before exported classes were
+/// recovered.
+#[test]
+fn cpp_elaborated_variables_are_no_exported_classes() {
+    for (src, want) in [
+        ("struct POINT p;\n", vec![]),
+        ("struct SOCKADDR_IN addr;\n", vec![]),
+        ("class Foo bar;\n", vec![]),
+        ("struct POINT p{};\nclass Foo bar{};\n", vec![]),
+        (
+            "class O { struct T x; struct SOCKADDR_IN addr; };\n",
+            vec![spec("class_specifier", "O", None)],
+        ),
+        (
+            "int g() { struct stat st; return 0; }\n",
+            vec![fd("g", None)],
+        ),
+        ("class Exp Foo;\n", vec![]),
+    ] {
+        assert_eq!(sorted(src), want, "{src}");
+    }
+}
+
+/// An exported class and a macro before a qualified return type in one
+/// file: both macros are blanked, the second time on the first's blanks.
+#[test]
+fn cpp_exported_class_beside_a_macro_return_type() {
+    let src = "class API Foo : public Bar {\npublic:\n    KOKKOS_FUNCTION std::size_t f() const { return 1; }\n    int g() { return 2; }\n};\nKOKKOS_FUNCTION std::size_t h() { return 3; }\n";
+    assert_eq!(
+        sorted(src),
+        vec![
+            spec("class_specifier", "Foo", None),
+            fd("f", Some("Foo")),
+            fd("g", Some("Foo")),
+            fd("h", None),
+        ]
+    );
+}
+
+/// A struct-typed variable, broken or braced, is no exported class; nor,
+/// since they read alike, is a struct a lower-case macro exports with an
+/// empty body or none.
+#[test]
+fn cpp_struct_typed_variables_stay_variables() {
+    let g = "int g() { struct stat s{}; return 0; }\n";
+    for src in [
+        "struct X y int z;\n",
+        "struct X y\n",
+        "struct X y = 3 +;\n",
+        "struct timespec t{};\n",
+        "struct timespec t{0, 1};\n",
+        "namespace n { struct timespec t{}; }\n",
+        "struct stat s;\n",
+        "class O { struct stat s; struct timespec t{}; };\n",
+    ] {
+        let src = format!("{src}{g}");
+        let got = sorted(&src);
+        let got: Vec<_> = got.iter().filter(|s| s.0 != "O").collect();
+        assert_eq!(got, vec![&fd("g", None)], "{src}");
+    }
+}
+
+#[test]
+fn cpp_macro_return_type_and_struct_return_stay_functions() {
+    assert_eq!(
+        sorted("EXPORT int f() { return 0; }\nstruct stat g() { struct stat s; return s; }\nstruct timespec t{0, 1};\n"),
+        vec![fd("f", None), fd("g", None)]
+    );
+}
+
+#[test]
+fn cpp_typedef_struct_symbols() {
+    assert_eq!(
+        sorted(
+            "typedef struct { int a; } Box;\ntypedef struct S { int f() { return 1; } } Pair;\n"
+        ),
+        vec![
+            spec("type_definition", "Box", None),
+            spec("type_definition", "Pair", None),
+            spec("struct_specifier", "S", Some("Pair")),
+            fd("f", Some("Pair.S")),
+        ]
+    );
+}

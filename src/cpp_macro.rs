@@ -5,9 +5,15 @@
 //! with errors once with these macros blanked, byte offsets kept. anagnosis
 //! units/extract.py applies the same rule, and both suites check it against
 //! the shared tests/fixtures/cpp_macro_blank.json.
+//!
+//! A macro exporting a class (`class API Foo final : public B { … }`) makes
+//! tree-sitter read a function `Foo` returning `class API`, or a declaration
+//! with errors; `lang::parse` reparses such a file with those macros blanked.
 
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::sync::OnceLock;
-use tree_sitter::Tree;
+use tree_sitter::{Node, Tree};
 
 /// anagnosis units/extract.py's `_CPP_MACRO` behind the `(?-u)` byte-mode
 /// flag. Group 1 is the macro, groups 2 and 3 the last segment of the
@@ -36,6 +42,153 @@ pub(crate) fn reparse(
         Some(second) if error_count(&second) <= error_count(&first) => second,
         _ => first,
     }
+}
+
+/// The tree to keep for a c++ file, and the text it parsed: `first`, unless
+/// it reads a class some macro exports as something else; then a parse with
+/// those macros blanked, unless that parse fails or has more ERROR and
+/// MISSING nodes.
+pub(crate) fn unexport<'c>(
+    first: Tree,
+    content: &'c str,
+    parse: impl FnOnce(&str) -> Option<Tree>,
+) -> (Tree, Cow<'c, str>) {
+    let macros = export_macros(first.root_node(), content.as_bytes());
+    if macros.is_empty() {
+        return (first, Cow::Borrowed(content));
+    }
+    let mut out = content.as_bytes().to_vec();
+    for m in macros {
+        out[m].fill(b' ');
+    }
+    let Ok(blanked) = String::from_utf8(out) else {
+        return (first, Cow::Borrowed(content));
+    };
+    // a tie takes the reparse: `class API Foo { … }` misreads with no error
+    match parse(&blanked) {
+        Some(second) if error_count(&second) <= error_count(&first) => {
+            (second, Cow::Owned(blanked))
+        }
+        _ => (first, Cow::Borrowed(content)),
+    }
+}
+
+/// Where a class can be defined: the walk for exported classes descends
+/// only through these, and through the body of an exported class read as a
+/// function, never a real function's.
+const HOLDERS: &[&str] = &[
+    "translation_unit",
+    "namespace_definition",
+    "declaration_list",
+    "linkage_specification",
+    "template_declaration",
+    "class_specifier",
+    "struct_specifier",
+    "union_specifier",
+    "field_declaration_list",
+    "preproc_if",
+    "preproc_ifdef",
+    "preproc_else",
+    "preproc_elif",
+    "preproc_elifdef",
+];
+
+/// The byte ranges of the macros in `class API Foo …` under `root`. A
+/// class with an empty body or none (`class API Foo;`) reads like a
+/// variable (`struct POINT p;`), so its macro is blanked only when the file
+/// exports another class through it, or when it is spelled like an export
+/// macro (`API`, `GEO_API`, `FOAM_EXPORT`, `MY_DLL`).
+fn export_macros(root: Node, src: &[u8]) -> Vec<std::ops::Range<usize>> {
+    let mut sure = vec![];
+    let mut maybe = vec![];
+    let mut todo = vec![root];
+    while let Some(n) = todo.pop() {
+        let mut cur = n.walk();
+        for c in n.named_children(&mut cur) {
+            match export_macro(c) {
+                Some((m, true)) => {
+                    sure.push(m.byte_range());
+                    todo.extend(c.child_by_field_name("body"));
+                }
+                Some((m, false)) => maybe.push(m.byte_range()),
+                None => {}
+            }
+            if HOLDERS.contains(&c.kind()) {
+                todo.push(c);
+            }
+        }
+    }
+    let seen: HashSet<&[u8]> = sure.iter().map(|r| &src[r.clone()]).collect();
+    sure.extend(
+        maybe
+            .into_iter()
+            .filter(|r| seen.contains(&src[r.clone()]) || export_spelling(&src[r.clone()])),
+    );
+    sure
+}
+
+/// `API` when `n` is how tree-sitter reads `class API Foo …`, a body-less
+/// `class API` typing `Foo`, and whether only an exported class reads so:
+/// - a function `Foo` (`Foo<T>` after a template's bases) with the class
+///   body for its own; `struct stat f() { … }` has a function declarator;
+/// - a declaration or member of `Foo` braced by the class body, with an
+///   ERROR or a bitfield where `final` or the bases stand, which no
+///   variable has (`struct X y int z;` and `struct X y = 3 +;` are not
+///   braced);
+/// - not only: the same with an empty body and nothing between, or no body
+///   at all, as `struct timespec t{};` and `struct stat s;` read. The walk
+///   never enters a function's body.
+fn export_macro(n: Node) -> Option<(Node, bool)> {
+    let ty = n.child_by_field_name("type").filter(|t| {
+        matches!(
+            t.kind(),
+            "class_specifier" | "struct_specifier" | "union_specifier"
+        ) && t.child_by_field_name("body").is_none()
+    })?;
+    let name = ty
+        .child_by_field_name("name")
+        .filter(|m| m.kind() == "type_identifier")?;
+    let decl = n.child_by_field_name("declarator")?;
+    let mut cur = n.walk();
+    let bitfield = n.children(&mut cur).any(|c| c.kind() == "bitfield_clause");
+    let error = n.children(&mut cur).any(|c| c.is_error());
+    let sure = match n.kind() {
+        "function_definition" => matches!(
+            decl.kind(),
+            "identifier" | "field_identifier" | "template_function"
+        )
+        .then_some(true),
+        "declaration" | "field_declaration" if bitfield => Some(true),
+        "declaration" | "field_declaration" => match braced(n) {
+            Some(_) if error => Some(true),
+            Some(body) => (body.named_child_count() == 0).then_some(false),
+            None => (!error
+                && matches!(decl.kind(), "identifier" | "field_identifier")
+                && n.named_child_count() == 2)
+                .then_some(false),
+        },
+        _ => None,
+    };
+    sure.map(|s| (name, s))
+}
+
+/// The `{…}` that closes a declaration or a member: its last declarator's
+/// initializer, or its default value.
+fn braced(n: Node) -> Option<Node> {
+    let mut cur = n.walk();
+    let last = n.children_by_field_name("declarator", &mut cur).last();
+    last.and_then(|d| d.child_by_field_name("value"))
+        .or_else(|| n.child_by_field_name("default_value"))
+        .filter(|v| v.kind() == "initializer_list")
+}
+
+fn export_spelling(m: &[u8]) -> bool {
+    m.iter()
+        .all(|&b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        && (m == b"API"
+            || m.ends_with(b"_API")
+            || m.ends_with(b"_DLL")
+            || m.windows(6).any(|w| w == b"EXPORT"))
 }
 
 /// `content` with every macro turned into spaces; `None` when there is none.
@@ -181,6 +334,35 @@ mod tests {
         assert_eq!(kept.root_node().to_sexp(), first.root_node().to_sexp());
         let kept = reparse(first.clone(), src, |_| None);
         assert_eq!(kept.root_node().to_sexp(), first.root_node().to_sexp());
+    }
+
+    #[test]
+    fn an_exported_class_keeps_the_first_tree_when_the_reparse_is_worse_or_fails() {
+        let spec = for_path("a.H").expect("cpp");
+        let mut parser = tree_sitter::Parser::new();
+        parser.set_language(&(spec.language)()).expect("grammar");
+        let src = "class API Foo final { int f() { return 1; } };\n";
+        let first = parser.parse(src, None).expect("parses");
+        let worse = parser
+            .parse("int a( { ;) b( { ;) c( { ;)", None)
+            .expect("parses");
+        assert!(error_count(&worse) > error_count(&first));
+        let (kept, text) = unexport(first.clone(), src, |_| Some(worse));
+        assert_eq!(kept.root_node().to_sexp(), first.root_node().to_sexp());
+        assert_eq!(text, src);
+        let (kept, text) = unexport(first.clone(), src, |_| None);
+        assert_eq!(kept.root_node().to_sexp(), first.root_node().to_sexp());
+        assert_eq!(text, src);
+        // an equally clean reparse wins: the first tree reads a function
+        let clean = "class API Foo { int f() { return 1; } };\n";
+        let first = parser.parse(clean, None).expect("parses");
+        assert_eq!(error_count(&first), 0);
+        let (kept, text) = unexport(first, clean, |b| parser.parse(b, None));
+        assert_eq!(text, "class     Foo { int f() { return 1; } };\n");
+        assert_eq!(
+            kept.root_node().child(0).expect("class").kind(),
+            "class_specifier"
+        );
     }
 
     // the reparse has 2 errors where the first parse has 1

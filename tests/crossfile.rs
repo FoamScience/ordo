@@ -500,6 +500,9 @@ fn a_class_the_file_does_not_define_leaves_its_members_open() {
         "typedef struct { int size() const; } Box;\n",
         "class GEO_API Box { int size() const; };\n",
         "struct GEO_API Box : public Shape { int size() const; };\n",
+        "class geo_api Box final { int size() const; };\n",
+        "class GEO_API Box final : public A, private B { int size() const; };\n",
+        "class GEO_API Box : public A, private B { int size() const; };\n",
     ] {
         let defined = cpp(("Box.C", &format!("{class}{size}")), user);
         assert!(defined.edges.is_empty(), "{class}: {:?}", defined.edges);
@@ -538,20 +541,32 @@ fn a_typedef_names_a_class_a_struct_returning_function_does_not() {
     assert_eq!(edges_of(&function), vec!["def→use: size"]);
 }
 
-/// Known limitation: tree-sitter reads `class API Foo : public B, private C`
-/// as a declaration with no body, so `Foo` is no class of the file and its
-/// out-of-class members stay open.
+/// `class API Box : public A, private B`, which tree-sitter once read as a
+/// broken declaration, is a class of the file as `class Box : …` is: its
+/// out-of-class `Box::size` is scoped by it and so closed to a bare
+/// `size()` elsewhere, which reaches it when the file defines no `Box`.
 #[test]
-fn limitation_an_exported_class_with_two_bases_leaves_its_members_open() {
+fn an_exported_class_with_two_bases_owns_its_out_of_class_member() {
     let user = ("user.C", "int f()\n{\n    return size();\n}\n");
-    let out = cpp(
-        (
-            "Box.C",
-            "class GEO_API Box : public A, private B { int size() const; };\nint Box::size() const\n{\n    return 1;\n}\n",
-        ),
-        user,
-    );
-    assert_eq!(edges_of(&out), vec!["def→use: size"]);
+    let size = "int Box::size() const\n{\n    return 1;\n}\n";
+    assert_eq!(edges_of(&cpp(("Box.C", size), user)), vec!["def→use: size"]);
+    for head in ["class GEO_API Box", "class Box"] {
+        let file = format!("{head} : public A, private B {{ int size() const; }};\n{size}");
+        let out = cpp(("Box.C", &file), user);
+        assert!(out.edges.is_empty(), "{head}: {:?}", out.edges);
+        let symbols: Vec<_> = out.files[0]
+            .hunks
+            .iter()
+            .flat_map(|h| &h.symbols)
+            .map(|s| (s.name.as_str(), s.kind.as_str(), s.scope.as_deref()))
+            .collect();
+        for want in [
+            ("Box", "class_specifier", None),
+            ("size", "function_definition", Some("Box")),
+        ] {
+            assert!(symbols.contains(&want), "{head}: {symbols:?}");
+        }
+    }
 }
 
 fn edges_of(out: &ordo_diff::model::Output) -> Vec<&str> {
