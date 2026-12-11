@@ -1,7 +1,7 @@
 """Writes cpp_macro_blank.json beside it: the pattern and the cases ordo src/cpp_macro.rs and
 anagnosis units/cpp_macros.py both check `blank` against, each implementation asserting its
-pattern equals `PATTERN`. The same file lives in both repos: after a change, regenerate and
-copy this script and the json to both.
+patterns equal the json's. The same file lives in both repos: after a change, regenerate in
+anagnosis and copy this script and the json to ordo.
 
 Each expectation is written by hand per case, from the rule, not from running either
 implementation: a hand-written case marks each macro to blank with «», and a generated case
@@ -13,21 +13,30 @@ non-ASCII byte). Some cases pin a quirk of the pattern rather than a wish, each 
     python3 tests/fixtures/cpp_macro_blank.py --check  # exit 1 when the json is stale
 """
 
+import importlib.util
 import json
 import sys
 from pathlib import Path
 
-# the macro pattern both implementations compile, ordo behind the (?-u) byte-mode flag
-PATTERN = (
-    r"([A-Z][A-Z0-9_]{1,63}|[A-Z][A-Za-z0-9_]{0,62}_[A-Z0-9_]{0,62}[A-Z0-9])[ \t\r\n]+"
-    r"(?:(?:static|inline|constexpr|consteval|constinit|const|volatile|virtual|explicit|friend|extern|mutable|typename|__host__|__device__|__forceinline__)[ \t\r\n]+)*"
-    r"(?:(?:(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:[ \t\r\n]*::[ \t\r\n]*([A-Za-z_][A-Za-z0-9_]*))+"
-    r"(?:[ \t\r\n]*<[^;{}]{0,256}>(?:[ \t\r\n]*::[ \t\r\n]*([A-Za-z_][A-Za-z0-9_]*))*)?"
-    r"|(?:(?:signed|unsigned|short|long)[ \t\r\n]+)*(?:void|bool|char|char8_t|char16_t|char32_t|wchar_t|short|int|long|float|double|auto|signed|unsigned))"
-    r"(?:[ \t\r\n*&]+(?:const|volatile))*[ \t\r\n*&]+([A-Za-z_][A-Za-z0-9_]*)"
-    r"|~[ \t\r\n]*[A-Za-z_][A-Za-z0-9_]*[ \t\r\n]*\("
-    r"|([A-Za-z_][A-Za-z0-9_]*)[ \t\r\n]*\([^;{}?]{0,256}?\)[ \t\r\n]*(?:noexcept[ \t\r\n]*)?:[ \t\r\n]*[A-Za-z_])"
-)
+# The patterns come from anagnosis units/cpp_macros.py, their one source. ordo has no such module:
+# its copy of this script takes them from the json it sits beside, the copy written in anagnosis.
+MODULE = Path(__file__).parents[2] / "src" / "anagnosis" / "units" / "cpp_macros.py"
+FIXTURE = Path(__file__).with_suffix(".json")
+
+
+def patterns() -> dict[str, str]:
+    if not MODULE.exists():
+        stored = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        return {k: stored[k] for k in ("pattern", "types", "class_head")}
+    spec = importlib.util.spec_from_file_location("cpp_macros", MODULE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return {
+        "pattern": module._CPP_MACRO.pattern.decode(),
+        "types": module._TYPES.pattern.decode(),
+        "class_head": module._CLASS_HEAD.pattern.decode(),
+    }
+
 
 # hand-written: «» marks the macros to blank, a case without « blanks nothing
 CASES = [
@@ -72,25 +81,133 @@ CASES = [
     "«KOKKOS_FUNCTION» ~Foo() {}",
     "«KOKKOS_FUNCTION» virtual ~Foo() {}",
     "«KOKKOS_FUNCTION» ~ Foo ()",
-    "«KOKKOS_FUNCTION» Foo(size_t n): a(n) {}",
-    "«KOKKOS_FUNCTION» Foo(std::size_t n) noexcept : a(n), b{n} {}",
-    "«KOKKOS_FUNCTION» explicit Foo(int n)\n  : a(n) {}",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(size_t n): a(n) {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(std::size_t n) noexcept : a(n), b{n} {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» explicit Foo(int n)\n  : a(n) {}\n};",
     "«KOKKOS_FUNCTION» double eps(T)",
     "«KOKKOS_INLINE_FUNCTION» unsigned long long h() { return 0; }",
     "«KOKKOS_FUNCTION» static constexpr int n = 3;",
     "«KOKKOS_FUNCTION» bool operator==(const Foo& o) const",
     "«KOKKOS_FUNCTION» const char* name()",
     "«KOKKOS_FUNCTION» void f(int a)",
-    # intended: an all-caps word before a builtin type is a macro in practice
+    # a macro before an unqualified type: not when that type is spelled like a macro, is a
+    # keyword or starts with `__`, nor when the macro is a type the file declares
+    "«KOKKOS_FUNCTION» size_t f() const { return 1; }",
+    "«KOKKOS_INLINE_FUNCTION» Scalar dot(const Vec& a) const",
+    "«KOKKOS_FUNCTION» Foo<int> f()",
+    "«KOKKOS_FUNCTION» decltype(auto) f()",
+    "«KOKKOS_FUNCTION» decltype(a(b)) f()",
+    "«KOKKOS_FUNCTION» static constexpr Scalar eps()",
+    "«KOKKOS_FUNCTION» Scalar& operator()(int i) const",
+    "«KOKKOS_FUNCTION» Foo& operator=(const Foo&) = default;",
+    "«KOKKOS_FUNCTION» T f(T a)",
+    "«KOKKOS_FUNCTION» ::size_t f() const { return 1; }",
+    "«KOKKOS_FUNCTION» Scalar const* p()",
+    "«Q_INVOKABLE» QString name() const;",
+    "«MY_MACRO» Foo x;",
+    "using Scalar = double;\n«KOKKOS_FUNCTION» Scalar f()",
+    "struct A {\n  «KOKKOS_FUNCTION» size_t f() const { return 1; }\n  «KOKKOS_FUNCTION» Scalar g();\n};",
+    "struct POINT p;",
+    "POINT p;",
+    "HANDLE h = 0;",
+    "CONST CHAR* p;",
+    "LRESULT CALLBACK WndProc(HWND h);",
+    "BOOL APIENTRY DllMain(HMODULE h)",
+    "BOOL __stdcall DllMain(void* h)",
+    "struct POINT { int x; };\nPOINT near pt;",
+    "typedef struct node NODE;\nNODE far *head;",
+    "enum COLOR { RED };\nCOLOR far c;",
+    "typedef struct { int x; } VEC;\nVEC far v;",
+    "using REAL = double;\nREAL far r;",
+    "MACRO_BEGIN namespace foo {",
+    "FOO operator new(size_t n)",
+    "FOO Bar const;",
+    "FOO return x;",
+    # a qualifier after a type is no type, declared or not
+    "DWORD const n = 3;",
+    "HANDLE const h = 0;",
+    "FILE const *f;",
+    'LPCSTR const s = "";',
+    "UINT const n = 3;",
+    "void f() { SIZE const sz = 1; }",
+    "static DWORD const n;",
+    "static DWORD const n = 3;",
+    "BOOL const b = true;",
+    "DWORD volatile x;",
+    "struct POINT const p;",
+    "DWORD far *p;",
+    "HANDLE restrict p;",
+    "DWORD final x;",
+    "ID typename x;",
+    "UINT8 a unsigned;",
+    # a typedef of a struct with a body declares the names after its `}`
+    "typedef struct node { int x; } *PNODE;\nPNODE list_t p;",
+    "typedef struct { int x; } VEC, *PVEC;\nVEC list_t v;",
+    # a template argument list ends at its `>`, so the macro after `f(` is found
+    "«AB» Foo<A> f(«CD» std::size_t n, Bar<B> g)",
+    # each segment of a qualified type may take one
+    "«KOKKOS_FUNCTION» Foo<T>::type f();",
+    "«KOKKOS_FUNCTION» View<double*>::size_type f();",
+    "«KOKKOS_FUNCTION» Foo<std::vector<int>>::iterator f();",
+    "«KOKKOS_FUNCTION» typename Foo<T>::type f();",
+    "struct S { «KOKKOS_FUNCTION» [[nodiscard]] Foo f(); };",
+    "«KOKKOS_FUNCTION» [[nodiscard]] std::size_t f();",
+    # known limitation: a `<...>` nests one level deep
+    "KOKKOS_FUNCTION Foo<A<B<C>>>::type f();",
+    # constructors and destructors defined out of their class, conversion operators
+    "«KOKKOS_FUNCTION» Foo::Foo() {}",
+    "«KOKKOS_FUNCTION» Foo<T>::Foo(int n) : a(n) {}",
+    "«KOKKOS_FUNCTION» Foo<T>::~Foo() {}",
+    "template <class T> «KOKKOS_INLINE_FUNCTION» Foo<T>::Foo() {}",
+    "KOKKOS_FUNCTION Foo::bar() {}",
+    "KOKKOS_FUNCTION ns::Foo::Foo() {}",
+    "struct S { «KOKKOS_FUNCTION» operator Foo() const; };",
+    "«KOKKOS_FUNCTION» explicit operator bool() const",
+    "«KOKKOS_FUNCTION» operator const char*() const",
+    "«KOKKOS_FUNCTION» operator std::size_t() const",
+    "FOO operator delete(void* p)",
+    # a statement is no constructor: not outside the body of a class of its name
+    "struct Foo{};\nLOG Foo(x);",
+    "struct Foo{};\nRETURN Foo(x);",
+    "struct Foo { void g() { LOG Foo(x); } };",
+    "namespace Foo { KOKKOS_FUNCTION Foo() {} }",
+    "struct Foo { struct Bar { KOKKOS_FUNCTION Foo() {} }; };",
+    "struct Foo { struct Bar {}; «KOKKOS_FUNCTION» Foo() {} };",
+    "struct A\n#ifdef X\n: B\n#endif\n{ «KOKKOS_FUNCTION» A() {} };",
+    "class API Foo final {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    # known limitation: a class named through its enclosing one is no class of that name
+    "template<class T> class Foo<T>::Bar { KOKKOS_FUNCTION Bar(); };",
+    # a macro before a plain constructor: only of a type the file declares, where a declaration
+    # starts, with a body, `;` or `= default`/`= delete` after its parentheses
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int n) { x = n; }\n};",
+    "struct Foo {\n  «KOKKOS_DEFAULTED_FUNCTION» Foo() = default;\n};",
+    "class Foo {\npublic:\n  «KOKKOS_FUNCTION» Foo(const Foo&) noexcept;\n};",
+    "template <class T> struct Foo<T*> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "class API Foo final : public B {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo { int x; «KOKKOS_FUNCTION» Foo(int n) = delete; };",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo();\n};",
+    "struct Foo;\nint x; KOKKOS_FUNCTION Foo(int n) = delete;",
+    "BOOL OnInit() {}",
+    "struct A {};\nHRESULT Init() { return 0; }",
+    "struct Foo {};\nint x = FOO Foo() {}",
+    "struct Foo {};\nFOO Foo(3) + 1;",
+    # intended: an all-caps word before a builtin type is a macro in practice; `CONST` is one in
+    # the Win32 headers, so blanking it leaves `int x`, the same declaration less its const
+    "«CONST» int x;",
     "«EXPORT» int f()",
     "«GLOBAL_X» int y;",
     "«MODE_X» unsigned v;",
-    # a constructor with an initializer list only where a declaration starts
-    "public: «FOO» A(int n): a(n) {}",
-    "{ «FOO» A(int n): a(n) {}",
-    "template <class T> «FOO» A(T n) : a(n) {}",
-    "template <class T, class U = std::vector<T>> «FOO» A(T n) : a(n) {}",
-    "int x;\n  «FOO» A(int n): a(n) {}",
+    # a constructor with an initializer list only where a declaration starts in the body of a
+    # class of its name
+    "struct A {\npublic: «FOO» A(int n): a(n) {}\n};",
+    "struct A { «FOO» A(int n): a(n) {} };",
+    "struct A {\n  template <class T> «FOO» A(T n) : a(n) {}\n};",
+    "struct A {\n  template <class T, class U = std::vector<T>> «FOO» A(T n) : a(n) {}\n};",
+    "struct A { int x;\n  «FOO» A(int n): a(n) {} };",
+    "KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
+    "struct A {};\nFOO A(int n): a(n) {}",
+    "{ FOO A(int n): a(n) {}",
     # mixed case: a lowercase letter only before an `_` and upper case to the end
     "«MyKokkos_FUNCTION» std::size_t f()",
     "«MyType_T» double d;",
@@ -123,7 +240,6 @@ CASES = [
     "MyMac std::size_t f()",
     "Kokkos_func std::size_t f()",
     "KOKKOS_FUNCTION(a) std::size_t f() const { return 1; }",
-    "KOKKOS_FUNCTION ::size_t f() const { return 1; }",
     "explicit KOKKOS_FUNCTION Foo(std::size_t n) {}",
     "KOKKOS_FUNCTION Foo(int n) {}",
     "KOKKOS_FUNCTION Foo(int n) :: x",
@@ -184,8 +300,6 @@ DECLS = [
     ("KOKKOS_FUNCTION", " Kokkos::View<int*> v;"),
     ("KOKKOS_FUNCTION", " ~Foo() {}"),
     ("KOKKOS_FUNCTION", " virtual ~Foo()"),
-    ("KOKKOS_FUNCTION", " Foo(size_t n): a(n) {}"),
-    ("KOKKOS_FUNCTION", " Foo(int n) noexcept : a(n) {}"),
     ("KOKKOS_FUNCTION", " double eps(T)"),
     ("KOKKOS_FUNCTION", " unsigned long long h()"),
     ("KOKKOS_FUNCTION", " const int* p()"),
@@ -194,6 +308,43 @@ DECLS = [
     ("A1", " std::x<y>::z::w *v"),
     ("MyKokkos_FUNCTION", " std::size_t f()"),
     ("GEO_API", " void f()"),
+    ("KOKKOS_FUNCTION", " size_t f() const { return 1; }"),
+    ("KOKKOS_INLINE_FUNCTION", " Scalar dot(Vec a)"),
+    ("KOKKOS_FUNCTION", " Foo<int> f()"),
+    ("KOKKOS_FUNCTION", " decltype(auto) f()"),
+    ("KOKKOS_FUNCTION", " Foo<T>::type f()"),
+    ("KOKKOS_FUNCTION", " ::Foo f()"),
+    ("KOKKOS_FUNCTION", " [[nodiscard]] Foo f()"),
+    ("KOKKOS_FUNCTION", " Foo::Foo() {}"),
+    ("KOKKOS_FUNCTION", " operator Foo() const;"),
+]
+
+# constructors of A the rule blanks in the body of A
+CTORS = [
+    ("KOKKOS_FUNCTION", " A(size_t n): a(n) {}"),
+    ("KOKKOS_FUNCTION", " A(int n) noexcept : a(n) {}"),
+    ("KOKKOS_FUNCTION", " A() {}"),
+    ("KOKKOS_DEFAULTED_FUNCTION", " A(const A&) = default;"),
+    ("KOKKOS_FUNCTION", " explicit A(int n);"),
+]
+# the bodies of A
+CLASS_A = [
+    ("struct A {\n  ", "\n};\n"),
+    ("class A : public B {\npublic:\n  ", "\n};"),
+    ("template <class T> struct A<T*> {\n  ", "\n};"),
+    ("class API A final {\n  ", "\n};"),
+    ("struct A { int x; ", " };"),
+    ("struct [[nodiscard]] A {\n  ", "\n};"),
+]
+# where the same constructor is no constructor of A
+NOT_CLASS_A = [
+    ("", ""),
+    ("struct A;\n", ""),
+    ("struct B {\n  ", "\n};\n"),
+    ("struct A {};\n", ""),
+    ("struct A { void f() { ", " } };"),
+    ("namespace A { ", " }"),
+    ("struct A { struct B { ", " }; };"),
 ]
 
 # what may stand before and after a declaration that is blanked
@@ -270,6 +421,11 @@ def generated() -> list[dict]:
             out.append(marked(f"{before}{macro}{rest}{after}"))
         for other in NOT_MACROS:
             out.append(marked(f"{other}{rest}"))
+    for macro, rest in CTORS:
+        for before, after in CLASS_A:
+            out.append(marked(f"{before}«{macro}»{rest}{after}"))
+        for before, after in NOT_CLASS_A:
+            out.append(marked(f"{before}{macro}{rest}{after}"))
     return out
 
 
@@ -278,11 +434,11 @@ def build() -> str:
     for case in [marked(c) for c in CASES] + generated():
         assert seen.setdefault(case["source"], case["blanked"]) == case["blanked"], case["source"]
     cases = [{"source": s, "blanked": b} for s, b in seen.items()]
-    return json.dumps({"pattern": PATTERN, "cases": cases}, indent=0, ensure_ascii=False) + "\n"
+    return json.dumps({**patterns(), "cases": cases}, indent=0, ensure_ascii=False) + "\n"
 
 
 def main() -> None:
-    path = Path(__file__).with_suffix(".json")
+    path = FIXTURE
     text = build()
     if "--check" in sys.argv:
         sys.exit(0 if path.read_text(encoding="utf-8") == text else f"{path} is stale: run {__file__}")

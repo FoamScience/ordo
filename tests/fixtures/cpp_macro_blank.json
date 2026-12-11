@@ -1,5 +1,7 @@
 {
-"pattern": "([A-Z][A-Z0-9_]{1,63}|[A-Z][A-Za-z0-9_]{0,62}_[A-Z0-9_]{0,62}[A-Z0-9])[ \\t\\r\\n]+(?:(?:static|inline|constexpr|consteval|constinit|const|volatile|virtual|explicit|friend|extern|mutable|typename|__host__|__device__|__forceinline__)[ \\t\\r\\n]+)*(?:(?:(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:[ \\t\\r\\n]*::[ \\t\\r\\n]*([A-Za-z_][A-Za-z0-9_]*))+(?:[ \\t\\r\\n]*<[^;{}]{0,256}>(?:[ \\t\\r\\n]*::[ \\t\\r\\n]*([A-Za-z_][A-Za-z0-9_]*))*)?|(?:(?:signed|unsigned|short|long)[ \\t\\r\\n]+)*(?:void|bool|char|char8_t|char16_t|char32_t|wchar_t|short|int|long|float|double|auto|signed|unsigned))(?:[ \\t\\r\\n*&]+(?:const|volatile))*[ \\t\\r\\n*&]+([A-Za-z_][A-Za-z0-9_]*)|~[ \\t\\r\\n]*[A-Za-z_][A-Za-z0-9_]*[ \\t\\r\\n]*\\(|([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*\\([^;{}?]{0,256}?\\)[ \\t\\r\\n]*(?:noexcept[ \\t\\r\\n]*)?:[ \\t\\r\\n]*[A-Za-z_])",
+"pattern": "([A-Z][A-Z0-9_]{1,63}|[A-Z][A-Za-z0-9_]{0,62}_[A-Z0-9_]{0,62}[A-Z0-9])[ \\t\\r\\n]+(?:(?:static|inline|constexpr|consteval|constinit|const|volatile|virtual|explicit|friend|extern|mutable|typename|__host__|__device__|__forceinline__)[ \\t\\r\\n]+|\\[\\[[^\\[\\];{}]{0,256}\\]\\][ \\t\\r\\n]*)*(?:(?:(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?(?:[ \\t\\r\\n]*::[ \\t\\r\\n]*([A-Za-z_][A-Za-z0-9_]*)(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?)+|(?:(?:signed|unsigned|short|long)[ \\t\\r\\n]+)*(?:void|bool|char|char8_t|char16_t|char32_t|wchar_t|short|int|long|float|double|auto|signed|unsigned))(?:[ \\t\\r\\n*&]+(?:const|volatile))*[ \\t\\r\\n*&]+([A-Za-z_][A-Za-z0-9_]*)|~[ \\t\\r\\n]*[A-Za-z_][A-Za-z0-9_]*[ \\t\\r\\n]*\\(|operator[ \\t\\r\\n]+(?:const[ \\t\\r\\n]+)?([A-Za-z_][A-Za-z0-9_]*)(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?(?:[ \\t\\r\\n]*::[ \\t\\r\\n]*[A-Za-z_][A-Za-z0-9_]*(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?)*[ \\t\\r\\n*&]*\\(|([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*\\([^;{}?]{0,256}?\\)[ \\t\\r\\n]*(?:noexcept[ \\t\\r\\n]*)?:[ \\t\\r\\n]*[A-Za-z_]|(decltype[ \\t\\r\\n]*\\([^;{}]{0,256}?\\)|(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?)(?:[ \\t\\r\\n*&]+(?:const|volatile))*[ \\t\\r\\n*&]+([A-Za-z_][A-Za-z0-9_]*)|([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*\\([^;{}?]{0,256}?\\)[ \\t\\r\\n]*(?:noexcept[ \\t\\r\\n]*)?(?:\\{|;|=[ \\t\\r\\n]*(?:default|delete)[ \\t\\r\\n]*;)|([A-Za-z_][A-Za-z0-9_]*)(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?[ \\t\\r\\n]*::[ \\t\\r\\n]*~?[ \\t\\r\\n]*([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*\\()",
+"types": "\\b(?:class|struct|union|enum)[ \\t\\r\\n]+(?:[A-Z][A-Z0-9_]*[ \\t\\r\\n]+)?([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*(?:final[ \\t\\r\\n]*)?[:{;<]|\\btypedef\\b[^;{}]*?([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*(?:\\[[^;\\]]*\\][ \\t\\r\\n]*)*;|\\}[ \\t\\r\\n*&]*([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*[;,\\[]|\\busing[ \\t\\r\\n]+([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*=",
+"class_head": "\\b(?:class|struct|union)[ \\t\\r\\n]+(?:\\[\\[[^\\[\\];{}]{0,256}\\]\\][ \\t\\r\\n]*)?(?:[A-Z][A-Z0-9_]*[ \\t\\r\\n]+)?([A-Za-z_][A-Za-z0-9_]*)",
 "cases": [
 {
 "source": "  [[nodiscard]] KOKKOS_FUNCTION std::size_t f() const {}",
@@ -158,16 +160,16 @@
 "blanked": "                ~ Foo ()"
 },
 {
-"source": "KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": "                Foo(size_t n): a(n) {}"
+"source": "struct Foo {\n  KOKKOS_FUNCTION Foo(size_t n): a(n) {}\n};",
+"blanked": "struct Foo {\n                  Foo(size_t n): a(n) {}\n};"
 },
 {
-"source": "KOKKOS_FUNCTION Foo(std::size_t n) noexcept : a(n), b{n} {}",
-"blanked": "                Foo(std::size_t n) noexcept : a(n), b{n} {}"
+"source": "struct Foo {\n  KOKKOS_FUNCTION Foo(std::size_t n) noexcept : a(n), b{n} {}\n};",
+"blanked": "struct Foo {\n                  Foo(std::size_t n) noexcept : a(n), b{n} {}\n};"
 },
 {
-"source": "KOKKOS_FUNCTION explicit Foo(int n)\n  : a(n) {}",
-"blanked": "                explicit Foo(int n)\n  : a(n) {}"
+"source": "struct Foo {\n  KOKKOS_FUNCTION explicit Foo(int n)\n  : a(n) {}\n};",
+"blanked": "struct Foo {\n                  explicit Foo(int n)\n  : a(n) {}\n};"
 },
 {
 "source": "KOKKOS_FUNCTION double eps(T)",
@@ -194,6 +196,370 @@
 "blanked": "                void f(int a)"
 },
 {
+"source": "KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": "                size_t f() const { return 1; }"
+},
+{
+"source": "KOKKOS_INLINE_FUNCTION Scalar dot(const Vec& a) const",
+"blanked": "                       Scalar dot(const Vec& a) const"
+},
+{
+"source": "KOKKOS_FUNCTION Foo<int> f()",
+"blanked": "                Foo<int> f()"
+},
+{
+"source": "KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": "                decltype(auto) f()"
+},
+{
+"source": "KOKKOS_FUNCTION decltype(a(b)) f()",
+"blanked": "                decltype(a(b)) f()"
+},
+{
+"source": "KOKKOS_FUNCTION static constexpr Scalar eps()",
+"blanked": "                static constexpr Scalar eps()"
+},
+{
+"source": "KOKKOS_FUNCTION Scalar& operator()(int i) const",
+"blanked": "                Scalar& operator()(int i) const"
+},
+{
+"source": "KOKKOS_FUNCTION Foo& operator=(const Foo&) = default;",
+"blanked": "                Foo& operator=(const Foo&) = default;"
+},
+{
+"source": "KOKKOS_FUNCTION T f(T a)",
+"blanked": "                T f(T a)"
+},
+{
+"source": "KOKKOS_FUNCTION ::size_t f() const { return 1; }",
+"blanked": "                ::size_t f() const { return 1; }"
+},
+{
+"source": "KOKKOS_FUNCTION Scalar const* p()",
+"blanked": "                Scalar const* p()"
+},
+{
+"source": "Q_INVOKABLE QString name() const;",
+"blanked": "            QString name() const;"
+},
+{
+"source": "MY_MACRO Foo x;",
+"blanked": "         Foo x;"
+},
+{
+"source": "using Scalar = double;\nKOKKOS_FUNCTION Scalar f()",
+"blanked": "using Scalar = double;\n                Scalar f()"
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION size_t f() const { return 1; }\n  KOKKOS_FUNCTION Scalar g();\n};",
+"blanked": "struct A {\n                  size_t f() const { return 1; }\n                  Scalar g();\n};"
+},
+{
+"source": "struct POINT p;",
+"blanked": null
+},
+{
+"source": "POINT p;",
+"blanked": null
+},
+{
+"source": "HANDLE h = 0;",
+"blanked": null
+},
+{
+"source": "CONST CHAR* p;",
+"blanked": null
+},
+{
+"source": "LRESULT CALLBACK WndProc(HWND h);",
+"blanked": null
+},
+{
+"source": "BOOL APIENTRY DllMain(HMODULE h)",
+"blanked": null
+},
+{
+"source": "BOOL __stdcall DllMain(void* h)",
+"blanked": null
+},
+{
+"source": "struct POINT { int x; };\nPOINT near pt;",
+"blanked": null
+},
+{
+"source": "typedef struct node NODE;\nNODE far *head;",
+"blanked": null
+},
+{
+"source": "enum COLOR { RED };\nCOLOR far c;",
+"blanked": null
+},
+{
+"source": "typedef struct { int x; } VEC;\nVEC far v;",
+"blanked": null
+},
+{
+"source": "using REAL = double;\nREAL far r;",
+"blanked": null
+},
+{
+"source": "MACRO_BEGIN namespace foo {",
+"blanked": null
+},
+{
+"source": "FOO operator new(size_t n)",
+"blanked": null
+},
+{
+"source": "FOO Bar const;",
+"blanked": null
+},
+{
+"source": "FOO return x;",
+"blanked": null
+},
+{
+"source": "DWORD const n = 3;",
+"blanked": null
+},
+{
+"source": "HANDLE const h = 0;",
+"blanked": null
+},
+{
+"source": "FILE const *f;",
+"blanked": null
+},
+{
+"source": "LPCSTR const s = \"\";",
+"blanked": null
+},
+{
+"source": "UINT const n = 3;",
+"blanked": null
+},
+{
+"source": "void f() { SIZE const sz = 1; }",
+"blanked": null
+},
+{
+"source": "static DWORD const n;",
+"blanked": null
+},
+{
+"source": "static DWORD const n = 3;",
+"blanked": null
+},
+{
+"source": "BOOL const b = true;",
+"blanked": null
+},
+{
+"source": "DWORD volatile x;",
+"blanked": null
+},
+{
+"source": "struct POINT const p;",
+"blanked": null
+},
+{
+"source": "DWORD far *p;",
+"blanked": null
+},
+{
+"source": "HANDLE restrict p;",
+"blanked": null
+},
+{
+"source": "DWORD final x;",
+"blanked": null
+},
+{
+"source": "ID typename x;",
+"blanked": null
+},
+{
+"source": "UINT8 a unsigned;",
+"blanked": null
+},
+{
+"source": "typedef struct node { int x; } *PNODE;\nPNODE list_t p;",
+"blanked": null
+},
+{
+"source": "typedef struct { int x; } VEC, *PVEC;\nVEC list_t v;",
+"blanked": null
+},
+{
+"source": "AB Foo<A> f(CD std::size_t n, Bar<B> g)",
+"blanked": "   Foo<A> f(   std::size_t n, Bar<B> g)"
+},
+{
+"source": "KOKKOS_FUNCTION Foo<T>::type f();",
+"blanked": "                Foo<T>::type f();"
+},
+{
+"source": "KOKKOS_FUNCTION View<double*>::size_type f();",
+"blanked": "                View<double*>::size_type f();"
+},
+{
+"source": "KOKKOS_FUNCTION Foo<std::vector<int>>::iterator f();",
+"blanked": "                Foo<std::vector<int>>::iterator f();"
+},
+{
+"source": "KOKKOS_FUNCTION typename Foo<T>::type f();",
+"blanked": "                typename Foo<T>::type f();"
+},
+{
+"source": "struct S { KOKKOS_FUNCTION [[nodiscard]] Foo f(); };",
+"blanked": "struct S {                 [[nodiscard]] Foo f(); };"
+},
+{
+"source": "KOKKOS_FUNCTION [[nodiscard]] std::size_t f();",
+"blanked": "                [[nodiscard]] std::size_t f();"
+},
+{
+"source": "KOKKOS_FUNCTION Foo<A<B<C>>>::type f();",
+"blanked": null
+},
+{
+"source": "KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": "                Foo::Foo() {}"
+},
+{
+"source": "KOKKOS_FUNCTION Foo<T>::Foo(int n) : a(n) {}",
+"blanked": "                Foo<T>::Foo(int n) : a(n) {}"
+},
+{
+"source": "KOKKOS_FUNCTION Foo<T>::~Foo() {}",
+"blanked": "                Foo<T>::~Foo() {}"
+},
+{
+"source": "template <class T> KOKKOS_INLINE_FUNCTION Foo<T>::Foo() {}",
+"blanked": "template <class T>                        Foo<T>::Foo() {}"
+},
+{
+"source": "KOKKOS_FUNCTION Foo::bar() {}",
+"blanked": null
+},
+{
+"source": "KOKKOS_FUNCTION ns::Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "struct S { KOKKOS_FUNCTION operator Foo() const; };",
+"blanked": "struct S {                 operator Foo() const; };"
+},
+{
+"source": "KOKKOS_FUNCTION explicit operator bool() const",
+"blanked": "                explicit operator bool() const"
+},
+{
+"source": "KOKKOS_FUNCTION operator const char*() const",
+"blanked": "                operator const char*() const"
+},
+{
+"source": "KOKKOS_FUNCTION operator std::size_t() const",
+"blanked": "                operator std::size_t() const"
+},
+{
+"source": "FOO operator delete(void* p)",
+"blanked": null
+},
+{
+"source": "struct Foo{};\nLOG Foo(x);",
+"blanked": null
+},
+{
+"source": "struct Foo{};\nRETURN Foo(x);",
+"blanked": null
+},
+{
+"source": "struct Foo { void g() { LOG Foo(x); } };",
+"blanked": null
+},
+{
+"source": "namespace Foo { KOKKOS_FUNCTION Foo() {} }",
+"blanked": null
+},
+{
+"source": "struct Foo { struct Bar { KOKKOS_FUNCTION Foo() {} }; };",
+"blanked": null
+},
+{
+"source": "struct Foo { struct Bar {}; KOKKOS_FUNCTION Foo() {} };",
+"blanked": "struct Foo { struct Bar {};                 Foo() {} };"
+},
+{
+"source": "struct A\n#ifdef X\n: B\n#endif\n{ KOKKOS_FUNCTION A() {} };",
+"blanked": "struct A\n#ifdef X\n: B\n#endif\n{                 A() {} };"
+},
+{
+"source": "class API Foo final {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "class API Foo final {\n                  Foo() {}\n};"
+},
+{
+"source": "template<class T> class Foo<T>::Bar { KOKKOS_FUNCTION Bar(); };",
+"blanked": null
+},
+{
+"source": "struct Foo {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo {\n  KOKKOS_FUNCTION Foo(int n) { x = n; }\n};",
+"blanked": "struct Foo {\n                  Foo(int n) { x = n; }\n};"
+},
+{
+"source": "struct Foo {\n  KOKKOS_DEFAULTED_FUNCTION Foo() = default;\n};",
+"blanked": "struct Foo {\n                            Foo() = default;\n};"
+},
+{
+"source": "class Foo {\npublic:\n  KOKKOS_FUNCTION Foo(const Foo&) noexcept;\n};",
+"blanked": "class Foo {\npublic:\n                  Foo(const Foo&) noexcept;\n};"
+},
+{
+"source": "template <class T> struct Foo<T*> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "template <class T> struct Foo<T*> {\n                  Foo() {}\n};"
+},
+{
+"source": "class API Foo final : public B {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "class API Foo final : public B {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo { int x; KOKKOS_FUNCTION Foo(int n) = delete; };",
+"blanked": "struct Foo { int x;                 Foo(int n) = delete; };"
+},
+{
+"source": "struct Foo {\n  KOKKOS_FUNCTION Foo();\n};",
+"blanked": "struct Foo {\n                  Foo();\n};"
+},
+{
+"source": "struct Foo;\nint x; KOKKOS_FUNCTION Foo(int n) = delete;",
+"blanked": null
+},
+{
+"source": "BOOL OnInit() {}",
+"blanked": null
+},
+{
+"source": "struct A {};\nHRESULT Init() { return 0; }",
+"blanked": null
+},
+{
+"source": "struct Foo {};\nint x = FOO Foo() {}",
+"blanked": null
+},
+{
+"source": "struct Foo {};\nFOO Foo(3) + 1;",
+"blanked": null
+},
+{
+"source": "CONST int x;",
+"blanked": "      int x;"
+},
+{
 "source": "EXPORT int f()",
 "blanked": "       int f()"
 },
@@ -206,24 +572,36 @@
 "blanked": "       unsigned v;"
 },
 {
-"source": "public: FOO A(int n): a(n) {}",
-"blanked": "public:     A(int n): a(n) {}"
+"source": "struct A {\npublic: FOO A(int n): a(n) {}\n};",
+"blanked": "struct A {\npublic:     A(int n): a(n) {}\n};"
+},
+{
+"source": "struct A { FOO A(int n): a(n) {} };",
+"blanked": "struct A {     A(int n): a(n) {} };"
+},
+{
+"source": "struct A {\n  template <class T> FOO A(T n) : a(n) {}\n};",
+"blanked": "struct A {\n  template <class T>     A(T n) : a(n) {}\n};"
+},
+{
+"source": "struct A {\n  template <class T, class U = std::vector<T>> FOO A(T n) : a(n) {}\n};",
+"blanked": "struct A {\n  template <class T, class U = std::vector<T>>     A(T n) : a(n) {}\n};"
+},
+{
+"source": "struct A { int x;\n  FOO A(int n): a(n) {} };",
+"blanked": "struct A { int x;\n      A(int n): a(n) {} };"
+},
+{
+"source": "KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
+"blanked": null
+},
+{
+"source": "struct A {};\nFOO A(int n): a(n) {}",
+"blanked": null
 },
 {
 "source": "{ FOO A(int n): a(n) {}",
-"blanked": "{     A(int n): a(n) {}"
-},
-{
-"source": "template <class T> FOO A(T n) : a(n) {}",
-"blanked": "template <class T>     A(T n) : a(n) {}"
-},
-{
-"source": "template <class T, class U = std::vector<T>> FOO A(T n) : a(n) {}",
-"blanked": "template <class T, class U = std::vector<T>>     A(T n) : a(n) {}"
-},
-{
-"source": "int x;\n  FOO A(int n): a(n) {}",
-"blanked": "int x;\n      A(int n): a(n) {}"
+"blanked": null
 },
 {
 "source": "MyKokkos_FUNCTION std::size_t f()",
@@ -335,10 +713,6 @@
 },
 {
 "source": "KOKKOS_FUNCTION(a) std::size_t f() const { return 1; }",
-"blanked": null
-},
-{
-"source": "KOKKOS_FUNCTION ::size_t f() const { return 1; }",
 "blanked": null
 },
 {
@@ -2338,370 +2712,6 @@
 "blanked": null
 },
 {
-"source": "struct A {\n  KOKKOS_FUNCTION Foo(size_t n): a(n) {}\n};\n",
-"blanked": "struct A {\n                  Foo(size_t n): a(n) {}\n};\n"
-},
-{
-"source": "namespace n { KOKKOS_FUNCTION Foo(size_t n): a(n) {} }",
-"blanked": "namespace n {                 Foo(size_t n): a(n) {} }"
-},
-{
-"source": "template <class T> KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": "template <class T>                 Foo(size_t n): a(n) {}"
-},
-{
-"source": "[[nodiscard]] KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": "[[nodiscard]]                 Foo(size_t n): a(n) {}"
-},
-{
-"source": "int x = 0;\r\nKOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": "int x = 0;\r\n                Foo(size_t n): a(n) {}"
-},
-{
-"source": "É = 1; KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": "É = 1;                 Foo(size_t n): a(n) {}"
-},
-{
-"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                Foo(size_t n): a(n) {}"
-},
-{
-"source": "// a \\\nb\nKOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": "// a \\\nb\n                Foo(size_t n): a(n) {}"
-},
-{
-"source": "/* AB std::x y\n */ KOKKOS_FUNCTION Foo(size_t n): a(n) {}/* AB std::x y */",
-"blanked": "/* AB std::x y\n */                 Foo(size_t n): a(n) {}/* AB std::x y */"
-},
-{
-"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION Foo(size_t n): a(n) {} \"UINT std::x y\"",
-"blanked": "const char* s = \"AB std::x y\";\n                Foo(size_t n): a(n) {} \"UINT std::x y\""
-},
-{
-"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": "auto s = R\"x(AB std::x y)x\";                 Foo(size_t n): a(n) {}"
-},
-{
-"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 Foo(size_t n): a(n) {}"
-},
-{
-"source": "int n = 1'0; KOKKOS_FUNCTION Foo(size_t n): a(n) {} char c = 'x';",
-"blanked": "int n = 1'0;                 Foo(size_t n): a(n) {} char c = 'x';"
-},
-{
-"source": "char c = '\"'; KOKKOS_FUNCTION Foo(size_t n): a(n) {} \"AB std::x y\"",
-"blanked": "char c = '\"';                 Foo(size_t n): a(n) {} \"AB std::x y\""
-},
-{
-"source": "#define M(x) x\nKOKKOS_FUNCTION Foo(size_t n): a(n) {}\n#define N AB std::x y",
-"blanked": "#define M(x) x\n                Foo(size_t n): a(n) {}\n#define N AB std::x y"
-},
-{
-"source": "// KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "// a \\\nKOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "// a \\\r\nKOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "/* KOKKOS_FUNCTION Foo(size_t n): a(n) {} */",
-"blanked": null
-},
-{
-"source": "/* KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "\"KOKKOS_FUNCTION Foo(size_t n): a(n) {}\"",
-"blanked": null
-},
-{
-"source": "\"a \\\" KOKKOS_FUNCTION Foo(size_t n): a(n) {}\"",
-"blanked": null
-},
-{
-"source": "u8\"KOKKOS_FUNCTION Foo(size_t n): a(n) {}\"",
-"blanked": null
-},
-{
-"source": "'KOKKOS_FUNCTION Foo(size_t n): a(n) {}'",
-"blanked": null
-},
-{
-"source": "R\"(KOKKOS_FUNCTION Foo(size_t n): a(n) {})\"",
-"blanked": null
-},
-{
-"source": "R\"x(a \" KOKKOS_FUNCTION Foo(size_t n): a(n) {} \" b)x\"",
-"blanked": null
-},
-{
-"source": "R\"(\nKOKKOS_FUNCTION Foo(size_t n): a(n) {}\n)\"",
-"blanked": null
-},
-{
-"source": "LR\"--(KOKKOS_FUNCTION Foo(size_t n): a(n) {})--\"",
-"blanked": null
-},
-{
-"source": "u8R\"(KOKKOS_FUNCTION Foo(size_t n): a(n) {})",
-"blanked": null
-},
-{
-"source": "#define M KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "#define M \\\n KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "  #  if 0 && KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "xKOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "_KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "9KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": ":KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "ÉKOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": " KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "中KOKKOS_FUNCTION Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "T Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "MyMac Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "myKOKKOS_F Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "kOKKOS Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "Foo_bar Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA Foo(size_t n): a(n) {}",
-"blanked": null
-},
-{
-"source": "KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": "                Foo(int n) noexcept : a(n) {}"
-},
-{
-"source": "struct A {\n  KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}\n};\n",
-"blanked": "struct A {\n                  Foo(int n) noexcept : a(n) {}\n};\n"
-},
-{
-"source": "namespace n { KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {} }",
-"blanked": "namespace n {                 Foo(int n) noexcept : a(n) {} }"
-},
-{
-"source": "template <class T> KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": "template <class T>                 Foo(int n) noexcept : a(n) {}"
-},
-{
-"source": "[[nodiscard]] KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": "[[nodiscard]]                 Foo(int n) noexcept : a(n) {}"
-},
-{
-"source": "int x = 0;\r\nKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": "int x = 0;\r\n                Foo(int n) noexcept : a(n) {}"
-},
-{
-"source": "É = 1; KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": "É = 1;                 Foo(int n) noexcept : a(n) {}"
-},
-{
-"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                Foo(int n) noexcept : a(n) {}"
-},
-{
-"source": "// a \\\nb\nKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": "// a \\\nb\n                Foo(int n) noexcept : a(n) {}"
-},
-{
-"source": "/* AB std::x y\n */ KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}/* AB std::x y */",
-"blanked": "/* AB std::x y\n */                 Foo(int n) noexcept : a(n) {}/* AB std::x y */"
-},
-{
-"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {} \"UINT std::x y\"",
-"blanked": "const char* s = \"AB std::x y\";\n                Foo(int n) noexcept : a(n) {} \"UINT std::x y\""
-},
-{
-"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": "auto s = R\"x(AB std::x y)x\";                 Foo(int n) noexcept : a(n) {}"
-},
-{
-"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 Foo(int n) noexcept : a(n) {}"
-},
-{
-"source": "int n = 1'0; KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {} char c = 'x';",
-"blanked": "int n = 1'0;                 Foo(int n) noexcept : a(n) {} char c = 'x';"
-},
-{
-"source": "char c = '\"'; KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {} \"AB std::x y\"",
-"blanked": "char c = '\"';                 Foo(int n) noexcept : a(n) {} \"AB std::x y\""
-},
-{
-"source": "#define M(x) x\nKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}\n#define N AB std::x y",
-"blanked": "#define M(x) x\n                Foo(int n) noexcept : a(n) {}\n#define N AB std::x y"
-},
-{
-"source": "// KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "// a \\\nKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "// a \\\r\nKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "/* KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {} */",
-"blanked": null
-},
-{
-"source": "/* KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "\"KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}\"",
-"blanked": null
-},
-{
-"source": "\"a \\\" KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}\"",
-"blanked": null
-},
-{
-"source": "u8\"KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}\"",
-"blanked": null
-},
-{
-"source": "'KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}'",
-"blanked": null
-},
-{
-"source": "R\"(KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {})\"",
-"blanked": null
-},
-{
-"source": "R\"x(a \" KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {} \" b)x\"",
-"blanked": null
-},
-{
-"source": "R\"(\nKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}\n)\"",
-"blanked": null
-},
-{
-"source": "LR\"--(KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {})--\"",
-"blanked": null
-},
-{
-"source": "u8R\"(KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {})",
-"blanked": null
-},
-{
-"source": "#define M KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "#define M \\\n KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "  #  if 0 && KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "xKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "_KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "9KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": ":KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "ÉKOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": " KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "中KOKKOS_FUNCTION Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "T Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "MyMac Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "myKOKKOS_F Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "kOKKOS Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "Foo_bar Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
-"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA Foo(int n) noexcept : a(n) {}",
-"blanked": null
-},
-{
 "source": "struct A {\n  KOKKOS_FUNCTION double eps(T)\n};\n",
 "blanked": "struct A {\n                  double eps(T)\n};\n"
 },
@@ -4151,6 +4161,1906 @@
 },
 {
 "source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA void f()",
+"blanked": null
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION size_t f() const { return 1; }\n};\n",
+"blanked": "struct A {\n                  size_t f() const { return 1; }\n};\n"
+},
+{
+"source": "namespace n { KOKKOS_FUNCTION size_t f() const { return 1; } }",
+"blanked": "namespace n {                 size_t f() const { return 1; } }"
+},
+{
+"source": "template <class T> KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": "template <class T>                 size_t f() const { return 1; }"
+},
+{
+"source": "[[nodiscard]] KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": "[[nodiscard]]                 size_t f() const { return 1; }"
+},
+{
+"source": "int x = 0;\r\nKOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": "int x = 0;\r\n                size_t f() const { return 1; }"
+},
+{
+"source": "É = 1; KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": "É = 1;                 size_t f() const { return 1; }"
+},
+{
+"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                size_t f() const { return 1; }"
+},
+{
+"source": "// a \\\nb\nKOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": "// a \\\nb\n                size_t f() const { return 1; }"
+},
+{
+"source": "/* AB std::x y\n */ KOKKOS_FUNCTION size_t f() const { return 1; }/* AB std::x y */",
+"blanked": "/* AB std::x y\n */                 size_t f() const { return 1; }/* AB std::x y */"
+},
+{
+"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION size_t f() const { return 1; } \"UINT std::x y\"",
+"blanked": "const char* s = \"AB std::x y\";\n                size_t f() const { return 1; } \"UINT std::x y\""
+},
+{
+"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": "auto s = R\"x(AB std::x y)x\";                 size_t f() const { return 1; }"
+},
+{
+"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 size_t f() const { return 1; }"
+},
+{
+"source": "int n = 1'0; KOKKOS_FUNCTION size_t f() const { return 1; } char c = 'x';",
+"blanked": "int n = 1'0;                 size_t f() const { return 1; } char c = 'x';"
+},
+{
+"source": "char c = '\"'; KOKKOS_FUNCTION size_t f() const { return 1; } \"AB std::x y\"",
+"blanked": "char c = '\"';                 size_t f() const { return 1; } \"AB std::x y\""
+},
+{
+"source": "#define M(x) x\nKOKKOS_FUNCTION size_t f() const { return 1; }\n#define N AB std::x y",
+"blanked": "#define M(x) x\n                size_t f() const { return 1; }\n#define N AB std::x y"
+},
+{
+"source": "// KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "// a \\\nKOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "// a \\\r\nKOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION size_t f() const { return 1; } */",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "\"KOKKOS_FUNCTION size_t f() const { return 1; }\"",
+"blanked": null
+},
+{
+"source": "\"a \\\" KOKKOS_FUNCTION size_t f() const { return 1; }\"",
+"blanked": null
+},
+{
+"source": "u8\"KOKKOS_FUNCTION size_t f() const { return 1; }\"",
+"blanked": null
+},
+{
+"source": "'KOKKOS_FUNCTION size_t f() const { return 1; }'",
+"blanked": null
+},
+{
+"source": "R\"(KOKKOS_FUNCTION size_t f() const { return 1; })\"",
+"blanked": null
+},
+{
+"source": "R\"x(a \" KOKKOS_FUNCTION size_t f() const { return 1; } \" b)x\"",
+"blanked": null
+},
+{
+"source": "R\"(\nKOKKOS_FUNCTION size_t f() const { return 1; }\n)\"",
+"blanked": null
+},
+{
+"source": "LR\"--(KOKKOS_FUNCTION size_t f() const { return 1; })--\"",
+"blanked": null
+},
+{
+"source": "u8R\"(KOKKOS_FUNCTION size_t f() const { return 1; })",
+"blanked": null
+},
+{
+"source": "#define M KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "#define M \\\n KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "  #  if 0 && KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "xKOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "_KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "9KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": ":KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "ÉKOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": " KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "中KOKKOS_FUNCTION size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "T size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "MyMac size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "myKOKKOS_F size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "kOKKOS size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "Foo_bar size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA size_t f() const { return 1; }",
+"blanked": null
+},
+{
+"source": "KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": "                       Scalar dot(Vec a)"
+},
+{
+"source": "struct A {\n  KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)\n};\n",
+"blanked": "struct A {\n                         Scalar dot(Vec a)\n};\n"
+},
+{
+"source": "namespace n { KOKKOS_INLINE_FUNCTION Scalar dot(Vec a) }",
+"blanked": "namespace n {                        Scalar dot(Vec a) }"
+},
+{
+"source": "template <class T> KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": "template <class T>                        Scalar dot(Vec a)"
+},
+{
+"source": "[[nodiscard]] KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": "[[nodiscard]]                        Scalar dot(Vec a)"
+},
+{
+"source": "int x = 0;\r\nKOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": "int x = 0;\r\n                       Scalar dot(Vec a)"
+},
+{
+"source": "É = 1; KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": "É = 1;                        Scalar dot(Vec a)"
+},
+{
+"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                       Scalar dot(Vec a)"
+},
+{
+"source": "// a \\\nb\nKOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": "// a \\\nb\n                       Scalar dot(Vec a)"
+},
+{
+"source": "/* AB std::x y\n */ KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)/* AB std::x y */",
+"blanked": "/* AB std::x y\n */                        Scalar dot(Vec a)/* AB std::x y */"
+},
+{
+"source": "const char* s = \"AB std::x y\";\nKOKKOS_INLINE_FUNCTION Scalar dot(Vec a) \"UINT std::x y\"",
+"blanked": "const char* s = \"AB std::x y\";\n                       Scalar dot(Vec a) \"UINT std::x y\""
+},
+{
+"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": "auto s = R\"x(AB std::x y)x\";                        Scalar dot(Vec a)"
+},
+{
+"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                        Scalar dot(Vec a)"
+},
+{
+"source": "int n = 1'0; KOKKOS_INLINE_FUNCTION Scalar dot(Vec a) char c = 'x';",
+"blanked": "int n = 1'0;                        Scalar dot(Vec a) char c = 'x';"
+},
+{
+"source": "char c = '\"'; KOKKOS_INLINE_FUNCTION Scalar dot(Vec a) \"AB std::x y\"",
+"blanked": "char c = '\"';                        Scalar dot(Vec a) \"AB std::x y\""
+},
+{
+"source": "#define M(x) x\nKOKKOS_INLINE_FUNCTION Scalar dot(Vec a)\n#define N AB std::x y",
+"blanked": "#define M(x) x\n                       Scalar dot(Vec a)\n#define N AB std::x y"
+},
+{
+"source": "// KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "// a \\\nKOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "// a \\\r\nKOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_INLINE_FUNCTION Scalar dot(Vec a) */",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "\"KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)\"",
+"blanked": null
+},
+{
+"source": "\"a \\\" KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)\"",
+"blanked": null
+},
+{
+"source": "u8\"KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)\"",
+"blanked": null
+},
+{
+"source": "'KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)'",
+"blanked": null
+},
+{
+"source": "R\"(KOKKOS_INLINE_FUNCTION Scalar dot(Vec a))\"",
+"blanked": null
+},
+{
+"source": "R\"x(a \" KOKKOS_INLINE_FUNCTION Scalar dot(Vec a) \" b)x\"",
+"blanked": null
+},
+{
+"source": "R\"(\nKOKKOS_INLINE_FUNCTION Scalar dot(Vec a)\n)\"",
+"blanked": null
+},
+{
+"source": "LR\"--(KOKKOS_INLINE_FUNCTION Scalar dot(Vec a))--\"",
+"blanked": null
+},
+{
+"source": "u8R\"(KOKKOS_INLINE_FUNCTION Scalar dot(Vec a))",
+"blanked": null
+},
+{
+"source": "#define M KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "#define M \\\n KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "  #  if 0 && KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "xKOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "_KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "9KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": ":KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "ÉKOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": " KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "中KOKKOS_INLINE_FUNCTION Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "T Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "MyMac Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "myKOKKOS_F Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "kOKKOS Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "Foo_bar Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA Scalar dot(Vec a)",
+"blanked": null
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION Foo<int> f()\n};\n",
+"blanked": "struct A {\n                  Foo<int> f()\n};\n"
+},
+{
+"source": "namespace n { KOKKOS_FUNCTION Foo<int> f() }",
+"blanked": "namespace n {                 Foo<int> f() }"
+},
+{
+"source": "template <class T> KOKKOS_FUNCTION Foo<int> f()",
+"blanked": "template <class T>                 Foo<int> f()"
+},
+{
+"source": "[[nodiscard]] KOKKOS_FUNCTION Foo<int> f()",
+"blanked": "[[nodiscard]]                 Foo<int> f()"
+},
+{
+"source": "int x = 0;\r\nKOKKOS_FUNCTION Foo<int> f()",
+"blanked": "int x = 0;\r\n                Foo<int> f()"
+},
+{
+"source": "É = 1; KOKKOS_FUNCTION Foo<int> f()",
+"blanked": "É = 1;                 Foo<int> f()"
+},
+{
+"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION Foo<int> f()",
+"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                Foo<int> f()"
+},
+{
+"source": "// a \\\nb\nKOKKOS_FUNCTION Foo<int> f()",
+"blanked": "// a \\\nb\n                Foo<int> f()"
+},
+{
+"source": "/* AB std::x y\n */ KOKKOS_FUNCTION Foo<int> f()/* AB std::x y */",
+"blanked": "/* AB std::x y\n */                 Foo<int> f()/* AB std::x y */"
+},
+{
+"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION Foo<int> f() \"UINT std::x y\"",
+"blanked": "const char* s = \"AB std::x y\";\n                Foo<int> f() \"UINT std::x y\""
+},
+{
+"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION Foo<int> f()",
+"blanked": "auto s = R\"x(AB std::x y)x\";                 Foo<int> f()"
+},
+{
+"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION Foo<int> f()",
+"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 Foo<int> f()"
+},
+{
+"source": "int n = 1'0; KOKKOS_FUNCTION Foo<int> f() char c = 'x';",
+"blanked": "int n = 1'0;                 Foo<int> f() char c = 'x';"
+},
+{
+"source": "char c = '\"'; KOKKOS_FUNCTION Foo<int> f() \"AB std::x y\"",
+"blanked": "char c = '\"';                 Foo<int> f() \"AB std::x y\""
+},
+{
+"source": "#define M(x) x\nKOKKOS_FUNCTION Foo<int> f()\n#define N AB std::x y",
+"blanked": "#define M(x) x\n                Foo<int> f()\n#define N AB std::x y"
+},
+{
+"source": "// KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "// a \\\nKOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "// a \\\r\nKOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION Foo<int> f() */",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "\"KOKKOS_FUNCTION Foo<int> f()\"",
+"blanked": null
+},
+{
+"source": "\"a \\\" KOKKOS_FUNCTION Foo<int> f()\"",
+"blanked": null
+},
+{
+"source": "u8\"KOKKOS_FUNCTION Foo<int> f()\"",
+"blanked": null
+},
+{
+"source": "'KOKKOS_FUNCTION Foo<int> f()'",
+"blanked": null
+},
+{
+"source": "R\"(KOKKOS_FUNCTION Foo<int> f())\"",
+"blanked": null
+},
+{
+"source": "R\"x(a \" KOKKOS_FUNCTION Foo<int> f() \" b)x\"",
+"blanked": null
+},
+{
+"source": "R\"(\nKOKKOS_FUNCTION Foo<int> f()\n)\"",
+"blanked": null
+},
+{
+"source": "LR\"--(KOKKOS_FUNCTION Foo<int> f())--\"",
+"blanked": null
+},
+{
+"source": "u8R\"(KOKKOS_FUNCTION Foo<int> f())",
+"blanked": null
+},
+{
+"source": "#define M KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "#define M \\\n KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "  #  if 0 && KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "xKOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "_KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "9KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": ":KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "ÉKOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": " KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "中KOKKOS_FUNCTION Foo<int> f()",
+"blanked": null
+},
+{
+"source": "T Foo<int> f()",
+"blanked": null
+},
+{
+"source": "MyMac Foo<int> f()",
+"blanked": null
+},
+{
+"source": "myKOKKOS_F Foo<int> f()",
+"blanked": null
+},
+{
+"source": "kOKKOS Foo<int> f()",
+"blanked": null
+},
+{
+"source": "Foo_bar Foo<int> f()",
+"blanked": null
+},
+{
+"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA Foo<int> f()",
+"blanked": null
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION decltype(auto) f()\n};\n",
+"blanked": "struct A {\n                  decltype(auto) f()\n};\n"
+},
+{
+"source": "namespace n { KOKKOS_FUNCTION decltype(auto) f() }",
+"blanked": "namespace n {                 decltype(auto) f() }"
+},
+{
+"source": "template <class T> KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": "template <class T>                 decltype(auto) f()"
+},
+{
+"source": "[[nodiscard]] KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": "[[nodiscard]]                 decltype(auto) f()"
+},
+{
+"source": "int x = 0;\r\nKOKKOS_FUNCTION decltype(auto) f()",
+"blanked": "int x = 0;\r\n                decltype(auto) f()"
+},
+{
+"source": "É = 1; KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": "É = 1;                 decltype(auto) f()"
+},
+{
+"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION decltype(auto) f()",
+"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                decltype(auto) f()"
+},
+{
+"source": "// a \\\nb\nKOKKOS_FUNCTION decltype(auto) f()",
+"blanked": "// a \\\nb\n                decltype(auto) f()"
+},
+{
+"source": "/* AB std::x y\n */ KOKKOS_FUNCTION decltype(auto) f()/* AB std::x y */",
+"blanked": "/* AB std::x y\n */                 decltype(auto) f()/* AB std::x y */"
+},
+{
+"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION decltype(auto) f() \"UINT std::x y\"",
+"blanked": "const char* s = \"AB std::x y\";\n                decltype(auto) f() \"UINT std::x y\""
+},
+{
+"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": "auto s = R\"x(AB std::x y)x\";                 decltype(auto) f()"
+},
+{
+"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 decltype(auto) f()"
+},
+{
+"source": "int n = 1'0; KOKKOS_FUNCTION decltype(auto) f() char c = 'x';",
+"blanked": "int n = 1'0;                 decltype(auto) f() char c = 'x';"
+},
+{
+"source": "char c = '\"'; KOKKOS_FUNCTION decltype(auto) f() \"AB std::x y\"",
+"blanked": "char c = '\"';                 decltype(auto) f() \"AB std::x y\""
+},
+{
+"source": "#define M(x) x\nKOKKOS_FUNCTION decltype(auto) f()\n#define N AB std::x y",
+"blanked": "#define M(x) x\n                decltype(auto) f()\n#define N AB std::x y"
+},
+{
+"source": "// KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "// a \\\nKOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "// a \\\r\nKOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION decltype(auto) f() */",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "\"KOKKOS_FUNCTION decltype(auto) f()\"",
+"blanked": null
+},
+{
+"source": "\"a \\\" KOKKOS_FUNCTION decltype(auto) f()\"",
+"blanked": null
+},
+{
+"source": "u8\"KOKKOS_FUNCTION decltype(auto) f()\"",
+"blanked": null
+},
+{
+"source": "'KOKKOS_FUNCTION decltype(auto) f()'",
+"blanked": null
+},
+{
+"source": "R\"(KOKKOS_FUNCTION decltype(auto) f())\"",
+"blanked": null
+},
+{
+"source": "R\"x(a \" KOKKOS_FUNCTION decltype(auto) f() \" b)x\"",
+"blanked": null
+},
+{
+"source": "R\"(\nKOKKOS_FUNCTION decltype(auto) f()\n)\"",
+"blanked": null
+},
+{
+"source": "LR\"--(KOKKOS_FUNCTION decltype(auto) f())--\"",
+"blanked": null
+},
+{
+"source": "u8R\"(KOKKOS_FUNCTION decltype(auto) f())",
+"blanked": null
+},
+{
+"source": "#define M KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "#define M \\\n KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "  #  if 0 && KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "xKOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "_KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "9KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": ":KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "ÉKOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": " KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "中KOKKOS_FUNCTION decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "T decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "MyMac decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "myKOKKOS_F decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "kOKKOS decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "Foo_bar decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA decltype(auto) f()",
+"blanked": null
+},
+{
+"source": "KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": "                Foo<T>::type f()"
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION Foo<T>::type f()\n};\n",
+"blanked": "struct A {\n                  Foo<T>::type f()\n};\n"
+},
+{
+"source": "namespace n { KOKKOS_FUNCTION Foo<T>::type f() }",
+"blanked": "namespace n {                 Foo<T>::type f() }"
+},
+{
+"source": "template <class T> KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": "template <class T>                 Foo<T>::type f()"
+},
+{
+"source": "[[nodiscard]] KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": "[[nodiscard]]                 Foo<T>::type f()"
+},
+{
+"source": "int x = 0;\r\nKOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": "int x = 0;\r\n                Foo<T>::type f()"
+},
+{
+"source": "É = 1; KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": "É = 1;                 Foo<T>::type f()"
+},
+{
+"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                Foo<T>::type f()"
+},
+{
+"source": "// a \\\nb\nKOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": "// a \\\nb\n                Foo<T>::type f()"
+},
+{
+"source": "/* AB std::x y\n */ KOKKOS_FUNCTION Foo<T>::type f()/* AB std::x y */",
+"blanked": "/* AB std::x y\n */                 Foo<T>::type f()/* AB std::x y */"
+},
+{
+"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION Foo<T>::type f() \"UINT std::x y\"",
+"blanked": "const char* s = \"AB std::x y\";\n                Foo<T>::type f() \"UINT std::x y\""
+},
+{
+"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": "auto s = R\"x(AB std::x y)x\";                 Foo<T>::type f()"
+},
+{
+"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 Foo<T>::type f()"
+},
+{
+"source": "int n = 1'0; KOKKOS_FUNCTION Foo<T>::type f() char c = 'x';",
+"blanked": "int n = 1'0;                 Foo<T>::type f() char c = 'x';"
+},
+{
+"source": "char c = '\"'; KOKKOS_FUNCTION Foo<T>::type f() \"AB std::x y\"",
+"blanked": "char c = '\"';                 Foo<T>::type f() \"AB std::x y\""
+},
+{
+"source": "#define M(x) x\nKOKKOS_FUNCTION Foo<T>::type f()\n#define N AB std::x y",
+"blanked": "#define M(x) x\n                Foo<T>::type f()\n#define N AB std::x y"
+},
+{
+"source": "// KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "// a \\\nKOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "// a \\\r\nKOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION Foo<T>::type f() */",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "\"KOKKOS_FUNCTION Foo<T>::type f()\"",
+"blanked": null
+},
+{
+"source": "\"a \\\" KOKKOS_FUNCTION Foo<T>::type f()\"",
+"blanked": null
+},
+{
+"source": "u8\"KOKKOS_FUNCTION Foo<T>::type f()\"",
+"blanked": null
+},
+{
+"source": "'KOKKOS_FUNCTION Foo<T>::type f()'",
+"blanked": null
+},
+{
+"source": "R\"(KOKKOS_FUNCTION Foo<T>::type f())\"",
+"blanked": null
+},
+{
+"source": "R\"x(a \" KOKKOS_FUNCTION Foo<T>::type f() \" b)x\"",
+"blanked": null
+},
+{
+"source": "R\"(\nKOKKOS_FUNCTION Foo<T>::type f()\n)\"",
+"blanked": null
+},
+{
+"source": "LR\"--(KOKKOS_FUNCTION Foo<T>::type f())--\"",
+"blanked": null
+},
+{
+"source": "u8R\"(KOKKOS_FUNCTION Foo<T>::type f())",
+"blanked": null
+},
+{
+"source": "#define M KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "#define M \\\n KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "  #  if 0 && KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "xKOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "_KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "9KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": ":KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "ÉKOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": " KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "中KOKKOS_FUNCTION Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "T Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "MyMac Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "myKOKKOS_F Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "kOKKOS Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "Foo_bar Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA Foo<T>::type f()",
+"blanked": null
+},
+{
+"source": "KOKKOS_FUNCTION ::Foo f()",
+"blanked": "                ::Foo f()"
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION ::Foo f()\n};\n",
+"blanked": "struct A {\n                  ::Foo f()\n};\n"
+},
+{
+"source": "namespace n { KOKKOS_FUNCTION ::Foo f() }",
+"blanked": "namespace n {                 ::Foo f() }"
+},
+{
+"source": "template <class T> KOKKOS_FUNCTION ::Foo f()",
+"blanked": "template <class T>                 ::Foo f()"
+},
+{
+"source": "[[nodiscard]] KOKKOS_FUNCTION ::Foo f()",
+"blanked": "[[nodiscard]]                 ::Foo f()"
+},
+{
+"source": "int x = 0;\r\nKOKKOS_FUNCTION ::Foo f()",
+"blanked": "int x = 0;\r\n                ::Foo f()"
+},
+{
+"source": "É = 1; KOKKOS_FUNCTION ::Foo f()",
+"blanked": "É = 1;                 ::Foo f()"
+},
+{
+"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION ::Foo f()",
+"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                ::Foo f()"
+},
+{
+"source": "// a \\\nb\nKOKKOS_FUNCTION ::Foo f()",
+"blanked": "// a \\\nb\n                ::Foo f()"
+},
+{
+"source": "/* AB std::x y\n */ KOKKOS_FUNCTION ::Foo f()/* AB std::x y */",
+"blanked": "/* AB std::x y\n */                 ::Foo f()/* AB std::x y */"
+},
+{
+"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION ::Foo f() \"UINT std::x y\"",
+"blanked": "const char* s = \"AB std::x y\";\n                ::Foo f() \"UINT std::x y\""
+},
+{
+"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION ::Foo f()",
+"blanked": "auto s = R\"x(AB std::x y)x\";                 ::Foo f()"
+},
+{
+"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION ::Foo f()",
+"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 ::Foo f()"
+},
+{
+"source": "int n = 1'0; KOKKOS_FUNCTION ::Foo f() char c = 'x';",
+"blanked": "int n = 1'0;                 ::Foo f() char c = 'x';"
+},
+{
+"source": "char c = '\"'; KOKKOS_FUNCTION ::Foo f() \"AB std::x y\"",
+"blanked": "char c = '\"';                 ::Foo f() \"AB std::x y\""
+},
+{
+"source": "#define M(x) x\nKOKKOS_FUNCTION ::Foo f()\n#define N AB std::x y",
+"blanked": "#define M(x) x\n                ::Foo f()\n#define N AB std::x y"
+},
+{
+"source": "// KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "// a \\\nKOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "// a \\\r\nKOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION ::Foo f() */",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "\"KOKKOS_FUNCTION ::Foo f()\"",
+"blanked": null
+},
+{
+"source": "\"a \\\" KOKKOS_FUNCTION ::Foo f()\"",
+"blanked": null
+},
+{
+"source": "u8\"KOKKOS_FUNCTION ::Foo f()\"",
+"blanked": null
+},
+{
+"source": "'KOKKOS_FUNCTION ::Foo f()'",
+"blanked": null
+},
+{
+"source": "R\"(KOKKOS_FUNCTION ::Foo f())\"",
+"blanked": null
+},
+{
+"source": "R\"x(a \" KOKKOS_FUNCTION ::Foo f() \" b)x\"",
+"blanked": null
+},
+{
+"source": "R\"(\nKOKKOS_FUNCTION ::Foo f()\n)\"",
+"blanked": null
+},
+{
+"source": "LR\"--(KOKKOS_FUNCTION ::Foo f())--\"",
+"blanked": null
+},
+{
+"source": "u8R\"(KOKKOS_FUNCTION ::Foo f())",
+"blanked": null
+},
+{
+"source": "#define M KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "#define M \\\n KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "  #  if 0 && KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "xKOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "_KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "9KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": ":KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "ÉKOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": " KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "中KOKKOS_FUNCTION ::Foo f()",
+"blanked": null
+},
+{
+"source": "T ::Foo f()",
+"blanked": null
+},
+{
+"source": "MyMac ::Foo f()",
+"blanked": null
+},
+{
+"source": "myKOKKOS_F ::Foo f()",
+"blanked": null
+},
+{
+"source": "kOKKOS ::Foo f()",
+"blanked": null
+},
+{
+"source": "Foo_bar ::Foo f()",
+"blanked": null
+},
+{
+"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA ::Foo f()",
+"blanked": null
+},
+{
+"source": "KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": "                [[nodiscard]] Foo f()"
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION [[nodiscard]] Foo f()\n};\n",
+"blanked": "struct A {\n                  [[nodiscard]] Foo f()\n};\n"
+},
+{
+"source": "namespace n { KOKKOS_FUNCTION [[nodiscard]] Foo f() }",
+"blanked": "namespace n {                 [[nodiscard]] Foo f() }"
+},
+{
+"source": "template <class T> KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": "template <class T>                 [[nodiscard]] Foo f()"
+},
+{
+"source": "[[nodiscard]] KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": "[[nodiscard]]                 [[nodiscard]] Foo f()"
+},
+{
+"source": "int x = 0;\r\nKOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": "int x = 0;\r\n                [[nodiscard]] Foo f()"
+},
+{
+"source": "É = 1; KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": "É = 1;                 [[nodiscard]] Foo f()"
+},
+{
+"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                [[nodiscard]] Foo f()"
+},
+{
+"source": "// a \\\nb\nKOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": "// a \\\nb\n                [[nodiscard]] Foo f()"
+},
+{
+"source": "/* AB std::x y\n */ KOKKOS_FUNCTION [[nodiscard]] Foo f()/* AB std::x y */",
+"blanked": "/* AB std::x y\n */                 [[nodiscard]] Foo f()/* AB std::x y */"
+},
+{
+"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION [[nodiscard]] Foo f() \"UINT std::x y\"",
+"blanked": "const char* s = \"AB std::x y\";\n                [[nodiscard]] Foo f() \"UINT std::x y\""
+},
+{
+"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": "auto s = R\"x(AB std::x y)x\";                 [[nodiscard]] Foo f()"
+},
+{
+"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 [[nodiscard]] Foo f()"
+},
+{
+"source": "int n = 1'0; KOKKOS_FUNCTION [[nodiscard]] Foo f() char c = 'x';",
+"blanked": "int n = 1'0;                 [[nodiscard]] Foo f() char c = 'x';"
+},
+{
+"source": "char c = '\"'; KOKKOS_FUNCTION [[nodiscard]] Foo f() \"AB std::x y\"",
+"blanked": "char c = '\"';                 [[nodiscard]] Foo f() \"AB std::x y\""
+},
+{
+"source": "#define M(x) x\nKOKKOS_FUNCTION [[nodiscard]] Foo f()\n#define N AB std::x y",
+"blanked": "#define M(x) x\n                [[nodiscard]] Foo f()\n#define N AB std::x y"
+},
+{
+"source": "// KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "// a \\\nKOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "// a \\\r\nKOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION [[nodiscard]] Foo f() */",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "\"KOKKOS_FUNCTION [[nodiscard]] Foo f()\"",
+"blanked": null
+},
+{
+"source": "\"a \\\" KOKKOS_FUNCTION [[nodiscard]] Foo f()\"",
+"blanked": null
+},
+{
+"source": "u8\"KOKKOS_FUNCTION [[nodiscard]] Foo f()\"",
+"blanked": null
+},
+{
+"source": "'KOKKOS_FUNCTION [[nodiscard]] Foo f()'",
+"blanked": null
+},
+{
+"source": "R\"(KOKKOS_FUNCTION [[nodiscard]] Foo f())\"",
+"blanked": null
+},
+{
+"source": "R\"x(a \" KOKKOS_FUNCTION [[nodiscard]] Foo f() \" b)x\"",
+"blanked": null
+},
+{
+"source": "R\"(\nKOKKOS_FUNCTION [[nodiscard]] Foo f()\n)\"",
+"blanked": null
+},
+{
+"source": "LR\"--(KOKKOS_FUNCTION [[nodiscard]] Foo f())--\"",
+"blanked": null
+},
+{
+"source": "u8R\"(KOKKOS_FUNCTION [[nodiscard]] Foo f())",
+"blanked": null
+},
+{
+"source": "#define M KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "#define M \\\n KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "  #  if 0 && KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "xKOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "_KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "9KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": ":KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "ÉKOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": " KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "中KOKKOS_FUNCTION [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "T [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "MyMac [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "myKOKKOS_F [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "kOKKOS [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "Foo_bar [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA [[nodiscard]] Foo f()",
+"blanked": null
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION Foo::Foo() {}\n};\n",
+"blanked": "struct A {\n                  Foo::Foo() {}\n};\n"
+},
+{
+"source": "namespace n { KOKKOS_FUNCTION Foo::Foo() {} }",
+"blanked": "namespace n {                 Foo::Foo() {} }"
+},
+{
+"source": "template <class T> KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": "template <class T>                 Foo::Foo() {}"
+},
+{
+"source": "[[nodiscard]] KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": "[[nodiscard]]                 Foo::Foo() {}"
+},
+{
+"source": "int x = 0;\r\nKOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": "int x = 0;\r\n                Foo::Foo() {}"
+},
+{
+"source": "É = 1; KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": "É = 1;                 Foo::Foo() {}"
+},
+{
+"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                Foo::Foo() {}"
+},
+{
+"source": "// a \\\nb\nKOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": "// a \\\nb\n                Foo::Foo() {}"
+},
+{
+"source": "/* AB std::x y\n */ KOKKOS_FUNCTION Foo::Foo() {}/* AB std::x y */",
+"blanked": "/* AB std::x y\n */                 Foo::Foo() {}/* AB std::x y */"
+},
+{
+"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION Foo::Foo() {} \"UINT std::x y\"",
+"blanked": "const char* s = \"AB std::x y\";\n                Foo::Foo() {} \"UINT std::x y\""
+},
+{
+"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": "auto s = R\"x(AB std::x y)x\";                 Foo::Foo() {}"
+},
+{
+"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 Foo::Foo() {}"
+},
+{
+"source": "int n = 1'0; KOKKOS_FUNCTION Foo::Foo() {} char c = 'x';",
+"blanked": "int n = 1'0;                 Foo::Foo() {} char c = 'x';"
+},
+{
+"source": "char c = '\"'; KOKKOS_FUNCTION Foo::Foo() {} \"AB std::x y\"",
+"blanked": "char c = '\"';                 Foo::Foo() {} \"AB std::x y\""
+},
+{
+"source": "#define M(x) x\nKOKKOS_FUNCTION Foo::Foo() {}\n#define N AB std::x y",
+"blanked": "#define M(x) x\n                Foo::Foo() {}\n#define N AB std::x y"
+},
+{
+"source": "// KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "// a \\\nKOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "// a \\\r\nKOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION Foo::Foo() {} */",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "\"KOKKOS_FUNCTION Foo::Foo() {}\"",
+"blanked": null
+},
+{
+"source": "\"a \\\" KOKKOS_FUNCTION Foo::Foo() {}\"",
+"blanked": null
+},
+{
+"source": "u8\"KOKKOS_FUNCTION Foo::Foo() {}\"",
+"blanked": null
+},
+{
+"source": "'KOKKOS_FUNCTION Foo::Foo() {}'",
+"blanked": null
+},
+{
+"source": "R\"(KOKKOS_FUNCTION Foo::Foo() {})\"",
+"blanked": null
+},
+{
+"source": "R\"x(a \" KOKKOS_FUNCTION Foo::Foo() {} \" b)x\"",
+"blanked": null
+},
+{
+"source": "R\"(\nKOKKOS_FUNCTION Foo::Foo() {}\n)\"",
+"blanked": null
+},
+{
+"source": "LR\"--(KOKKOS_FUNCTION Foo::Foo() {})--\"",
+"blanked": null
+},
+{
+"source": "u8R\"(KOKKOS_FUNCTION Foo::Foo() {})",
+"blanked": null
+},
+{
+"source": "#define M KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "#define M \\\n KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "  #  if 0 && KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "xKOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "_KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "9KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": ":KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "ÉKOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": " KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "中KOKKOS_FUNCTION Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "T Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "MyMac Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "myKOKKOS_F Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "kOKKOS Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "Foo_bar Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA Foo::Foo() {}",
+"blanked": null
+},
+{
+"source": "KOKKOS_FUNCTION operator Foo() const;",
+"blanked": "                operator Foo() const;"
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION operator Foo() const;\n};\n",
+"blanked": "struct A {\n                  operator Foo() const;\n};\n"
+},
+{
+"source": "namespace n { KOKKOS_FUNCTION operator Foo() const; }",
+"blanked": "namespace n {                 operator Foo() const; }"
+},
+{
+"source": "template <class T> KOKKOS_FUNCTION operator Foo() const;",
+"blanked": "template <class T>                 operator Foo() const;"
+},
+{
+"source": "[[nodiscard]] KOKKOS_FUNCTION operator Foo() const;",
+"blanked": "[[nodiscard]]                 operator Foo() const;"
+},
+{
+"source": "int x = 0;\r\nKOKKOS_FUNCTION operator Foo() const;",
+"blanked": "int x = 0;\r\n                operator Foo() const;"
+},
+{
+"source": "É = 1; KOKKOS_FUNCTION operator Foo() const;",
+"blanked": "É = 1;                 operator Foo() const;"
+},
+{
+"source": "// KOKKOS_FUNCTION std::size_t f()\nKOKKOS_FUNCTION operator Foo() const;",
+"blanked": "// KOKKOS_FUNCTION std::size_t f()\n                operator Foo() const;"
+},
+{
+"source": "// a \\\nb\nKOKKOS_FUNCTION operator Foo() const;",
+"blanked": "// a \\\nb\n                operator Foo() const;"
+},
+{
+"source": "/* AB std::x y\n */ KOKKOS_FUNCTION operator Foo() const;/* AB std::x y */",
+"blanked": "/* AB std::x y\n */                 operator Foo() const;/* AB std::x y */"
+},
+{
+"source": "const char* s = \"AB std::x y\";\nKOKKOS_FUNCTION operator Foo() const; \"UINT std::x y\"",
+"blanked": "const char* s = \"AB std::x y\";\n                operator Foo() const; \"UINT std::x y\""
+},
+{
+"source": "auto s = R\"x(AB std::x y)x\"; KOKKOS_FUNCTION operator Foo() const;",
+"blanked": "auto s = R\"x(AB std::x y)x\";                 operator Foo() const;"
+},
+{
+"source": "auto s = u8R\"(\nAB std::x y\n)\"; KOKKOS_FUNCTION operator Foo() const;",
+"blanked": "auto s = u8R\"(\nAB std::x y\n)\";                 operator Foo() const;"
+},
+{
+"source": "int n = 1'0; KOKKOS_FUNCTION operator Foo() const; char c = 'x';",
+"blanked": "int n = 1'0;                 operator Foo() const; char c = 'x';"
+},
+{
+"source": "char c = '\"'; KOKKOS_FUNCTION operator Foo() const; \"AB std::x y\"",
+"blanked": "char c = '\"';                 operator Foo() const; \"AB std::x y\""
+},
+{
+"source": "#define M(x) x\nKOKKOS_FUNCTION operator Foo() const;\n#define N AB std::x y",
+"blanked": "#define M(x) x\n                operator Foo() const;\n#define N AB std::x y"
+},
+{
+"source": "// KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "// a \\\nKOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "// a \\\r\nKOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION operator Foo() const; */",
+"blanked": null
+},
+{
+"source": "/* KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "\"KOKKOS_FUNCTION operator Foo() const;\"",
+"blanked": null
+},
+{
+"source": "\"a \\\" KOKKOS_FUNCTION operator Foo() const;\"",
+"blanked": null
+},
+{
+"source": "u8\"KOKKOS_FUNCTION operator Foo() const;\"",
+"blanked": null
+},
+{
+"source": "'KOKKOS_FUNCTION operator Foo() const;'",
+"blanked": null
+},
+{
+"source": "R\"(KOKKOS_FUNCTION operator Foo() const;)\"",
+"blanked": null
+},
+{
+"source": "R\"x(a \" KOKKOS_FUNCTION operator Foo() const; \" b)x\"",
+"blanked": null
+},
+{
+"source": "R\"(\nKOKKOS_FUNCTION operator Foo() const;\n)\"",
+"blanked": null
+},
+{
+"source": "LR\"--(KOKKOS_FUNCTION operator Foo() const;)--\"",
+"blanked": null
+},
+{
+"source": "u8R\"(KOKKOS_FUNCTION operator Foo() const;)",
+"blanked": null
+},
+{
+"source": "#define M KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "#define M \\\n KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "  #  if 0 && KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "xKOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "_KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "9KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": ":KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "ÉKOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": " KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "中KOKKOS_FUNCTION operator Foo() const;",
+"blanked": null
+},
+{
+"source": "T operator Foo() const;",
+"blanked": null
+},
+{
+"source": "MyMac operator Foo() const;",
+"blanked": null
+},
+{
+"source": "myKOKKOS_F operator Foo() const;",
+"blanked": null
+},
+{
+"source": "kOKKOS operator Foo() const;",
+"blanked": null
+},
+{
+"source": "Foo_bar operator Foo() const;",
+"blanked": null
+},
+{
+"source": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA operator Foo() const;",
+"blanked": null
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION A(size_t n): a(n) {}\n};\n",
+"blanked": "struct A {\n                  A(size_t n): a(n) {}\n};\n"
+},
+{
+"source": "class A : public B {\npublic:\n  KOKKOS_FUNCTION A(size_t n): a(n) {}\n};",
+"blanked": "class A : public B {\npublic:\n                  A(size_t n): a(n) {}\n};"
+},
+{
+"source": "template <class T> struct A<T*> {\n  KOKKOS_FUNCTION A(size_t n): a(n) {}\n};",
+"blanked": "template <class T> struct A<T*> {\n                  A(size_t n): a(n) {}\n};"
+},
+{
+"source": "class API A final {\n  KOKKOS_FUNCTION A(size_t n): a(n) {}\n};",
+"blanked": "class API A final {\n                  A(size_t n): a(n) {}\n};"
+},
+{
+"source": "struct A { int x; KOKKOS_FUNCTION A(size_t n): a(n) {} };",
+"blanked": "struct A { int x;                 A(size_t n): a(n) {} };"
+},
+{
+"source": "struct [[nodiscard]] A {\n  KOKKOS_FUNCTION A(size_t n): a(n) {}\n};",
+"blanked": "struct [[nodiscard]] A {\n                  A(size_t n): a(n) {}\n};"
+},
+{
+"source": "KOKKOS_FUNCTION A(size_t n): a(n) {}",
+"blanked": null
+},
+{
+"source": "struct A;\nKOKKOS_FUNCTION A(size_t n): a(n) {}",
+"blanked": null
+},
+{
+"source": "struct B {\n  KOKKOS_FUNCTION A(size_t n): a(n) {}\n};\n",
+"blanked": null
+},
+{
+"source": "struct A {};\nKOKKOS_FUNCTION A(size_t n): a(n) {}",
+"blanked": null
+},
+{
+"source": "struct A { void f() { KOKKOS_FUNCTION A(size_t n): a(n) {} } };",
+"blanked": null
+},
+{
+"source": "namespace A { KOKKOS_FUNCTION A(size_t n): a(n) {} }",
+"blanked": null
+},
+{
+"source": "struct A { struct B { KOKKOS_FUNCTION A(size_t n): a(n) {} }; };",
+"blanked": null
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION A(int n) noexcept : a(n) {}\n};\n",
+"blanked": "struct A {\n                  A(int n) noexcept : a(n) {}\n};\n"
+},
+{
+"source": "class A : public B {\npublic:\n  KOKKOS_FUNCTION A(int n) noexcept : a(n) {}\n};",
+"blanked": "class A : public B {\npublic:\n                  A(int n) noexcept : a(n) {}\n};"
+},
+{
+"source": "template <class T> struct A<T*> {\n  KOKKOS_FUNCTION A(int n) noexcept : a(n) {}\n};",
+"blanked": "template <class T> struct A<T*> {\n                  A(int n) noexcept : a(n) {}\n};"
+},
+{
+"source": "class API A final {\n  KOKKOS_FUNCTION A(int n) noexcept : a(n) {}\n};",
+"blanked": "class API A final {\n                  A(int n) noexcept : a(n) {}\n};"
+},
+{
+"source": "struct A { int x; KOKKOS_FUNCTION A(int n) noexcept : a(n) {} };",
+"blanked": "struct A { int x;                 A(int n) noexcept : a(n) {} };"
+},
+{
+"source": "struct [[nodiscard]] A {\n  KOKKOS_FUNCTION A(int n) noexcept : a(n) {}\n};",
+"blanked": "struct [[nodiscard]] A {\n                  A(int n) noexcept : a(n) {}\n};"
+},
+{
+"source": "KOKKOS_FUNCTION A(int n) noexcept : a(n) {}",
+"blanked": null
+},
+{
+"source": "struct A;\nKOKKOS_FUNCTION A(int n) noexcept : a(n) {}",
+"blanked": null
+},
+{
+"source": "struct B {\n  KOKKOS_FUNCTION A(int n) noexcept : a(n) {}\n};\n",
+"blanked": null
+},
+{
+"source": "struct A {};\nKOKKOS_FUNCTION A(int n) noexcept : a(n) {}",
+"blanked": null
+},
+{
+"source": "struct A { void f() { KOKKOS_FUNCTION A(int n) noexcept : a(n) {} } };",
+"blanked": null
+},
+{
+"source": "namespace A { KOKKOS_FUNCTION A(int n) noexcept : a(n) {} }",
+"blanked": null
+},
+{
+"source": "struct A { struct B { KOKKOS_FUNCTION A(int n) noexcept : a(n) {} }; };",
+"blanked": null
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION A() {}\n};\n",
+"blanked": "struct A {\n                  A() {}\n};\n"
+},
+{
+"source": "class A : public B {\npublic:\n  KOKKOS_FUNCTION A() {}\n};",
+"blanked": "class A : public B {\npublic:\n                  A() {}\n};"
+},
+{
+"source": "template <class T> struct A<T*> {\n  KOKKOS_FUNCTION A() {}\n};",
+"blanked": "template <class T> struct A<T*> {\n                  A() {}\n};"
+},
+{
+"source": "class API A final {\n  KOKKOS_FUNCTION A() {}\n};",
+"blanked": "class API A final {\n                  A() {}\n};"
+},
+{
+"source": "struct A { int x; KOKKOS_FUNCTION A() {} };",
+"blanked": "struct A { int x;                 A() {} };"
+},
+{
+"source": "struct [[nodiscard]] A {\n  KOKKOS_FUNCTION A() {}\n};",
+"blanked": "struct [[nodiscard]] A {\n                  A() {}\n};"
+},
+{
+"source": "KOKKOS_FUNCTION A() {}",
+"blanked": null
+},
+{
+"source": "struct A;\nKOKKOS_FUNCTION A() {}",
+"blanked": null
+},
+{
+"source": "struct B {\n  KOKKOS_FUNCTION A() {}\n};\n",
+"blanked": null
+},
+{
+"source": "struct A {};\nKOKKOS_FUNCTION A() {}",
+"blanked": null
+},
+{
+"source": "struct A { void f() { KOKKOS_FUNCTION A() {} } };",
+"blanked": null
+},
+{
+"source": "namespace A { KOKKOS_FUNCTION A() {} }",
+"blanked": null
+},
+{
+"source": "struct A { struct B { KOKKOS_FUNCTION A() {} }; };",
+"blanked": null
+},
+{
+"source": "struct A {\n  KOKKOS_DEFAULTED_FUNCTION A(const A&) = default;\n};\n",
+"blanked": "struct A {\n                            A(const A&) = default;\n};\n"
+},
+{
+"source": "class A : public B {\npublic:\n  KOKKOS_DEFAULTED_FUNCTION A(const A&) = default;\n};",
+"blanked": "class A : public B {\npublic:\n                            A(const A&) = default;\n};"
+},
+{
+"source": "template <class T> struct A<T*> {\n  KOKKOS_DEFAULTED_FUNCTION A(const A&) = default;\n};",
+"blanked": "template <class T> struct A<T*> {\n                            A(const A&) = default;\n};"
+},
+{
+"source": "class API A final {\n  KOKKOS_DEFAULTED_FUNCTION A(const A&) = default;\n};",
+"blanked": "class API A final {\n                            A(const A&) = default;\n};"
+},
+{
+"source": "struct A { int x; KOKKOS_DEFAULTED_FUNCTION A(const A&) = default; };",
+"blanked": "struct A { int x;                           A(const A&) = default; };"
+},
+{
+"source": "struct [[nodiscard]] A {\n  KOKKOS_DEFAULTED_FUNCTION A(const A&) = default;\n};",
+"blanked": "struct [[nodiscard]] A {\n                            A(const A&) = default;\n};"
+},
+{
+"source": "KOKKOS_DEFAULTED_FUNCTION A(const A&) = default;",
+"blanked": null
+},
+{
+"source": "struct A;\nKOKKOS_DEFAULTED_FUNCTION A(const A&) = default;",
+"blanked": null
+},
+{
+"source": "struct B {\n  KOKKOS_DEFAULTED_FUNCTION A(const A&) = default;\n};\n",
+"blanked": null
+},
+{
+"source": "struct A {};\nKOKKOS_DEFAULTED_FUNCTION A(const A&) = default;",
+"blanked": null
+},
+{
+"source": "struct A { void f() { KOKKOS_DEFAULTED_FUNCTION A(const A&) = default; } };",
+"blanked": null
+},
+{
+"source": "namespace A { KOKKOS_DEFAULTED_FUNCTION A(const A&) = default; }",
+"blanked": null
+},
+{
+"source": "struct A { struct B { KOKKOS_DEFAULTED_FUNCTION A(const A&) = default; }; };",
+"blanked": null
+},
+{
+"source": "struct A {\n  KOKKOS_FUNCTION explicit A(int n);\n};\n",
+"blanked": "struct A {\n                  explicit A(int n);\n};\n"
+},
+{
+"source": "class A : public B {\npublic:\n  KOKKOS_FUNCTION explicit A(int n);\n};",
+"blanked": "class A : public B {\npublic:\n                  explicit A(int n);\n};"
+},
+{
+"source": "template <class T> struct A<T*> {\n  KOKKOS_FUNCTION explicit A(int n);\n};",
+"blanked": "template <class T> struct A<T*> {\n                  explicit A(int n);\n};"
+},
+{
+"source": "class API A final {\n  KOKKOS_FUNCTION explicit A(int n);\n};",
+"blanked": "class API A final {\n                  explicit A(int n);\n};"
+},
+{
+"source": "struct A { int x; KOKKOS_FUNCTION explicit A(int n); };",
+"blanked": "struct A { int x;                 explicit A(int n); };"
+},
+{
+"source": "struct [[nodiscard]] A {\n  KOKKOS_FUNCTION explicit A(int n);\n};",
+"blanked": "struct [[nodiscard]] A {\n                  explicit A(int n);\n};"
+},
+{
+"source": "KOKKOS_FUNCTION explicit A(int n);",
+"blanked": null
+},
+{
+"source": "struct A;\nKOKKOS_FUNCTION explicit A(int n);",
+"blanked": null
+},
+{
+"source": "struct B {\n  KOKKOS_FUNCTION explicit A(int n);\n};\n",
+"blanked": null
+},
+{
+"source": "struct A {};\nKOKKOS_FUNCTION explicit A(int n);",
+"blanked": null
+},
+{
+"source": "struct A { void f() { KOKKOS_FUNCTION explicit A(int n); } };",
+"blanked": null
+},
+{
+"source": "namespace A { KOKKOS_FUNCTION explicit A(int n); }",
+"blanked": null
+},
+{
+"source": "struct A { struct B { KOKKOS_FUNCTION explicit A(int n); }; };",
 "blanked": null
 }
 ]
