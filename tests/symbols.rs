@@ -235,7 +235,7 @@ const MACRO_DECLARATORS: &[(&str, &str, Option<&str>)] = &[
     ("a::b::C& mk2() { return c; }", "mk2", None),
     ("KOKKOS_FUNCTION a::b::C* mk() { return 0; }", "mk", None),
     ("KOKKOS_FUNCTION a::b::C& mk2() { return c; }", "mk2", None),
-    // a mixed-case macro is not blanked: these take PastReturn's route
+    // a mixed-case macro without an `_` is not blanked: these take PastReturn's route
     ("MyMac a::b::C* mk() { return 0; }", "mk", None),
     ("MyMac a::b::C& mk2() { return c; }", "mk2", None),
     (
@@ -349,13 +349,11 @@ const MACRO_SHAPES: &[(&str, &str, &str, Option<&str>)] = &[
         "",
         Some("A"),
     ),
-    // known limitation: a mixed-case macro is not blanked, and
-    // PastReturn does not rescue a class body, so the member is lost there
     (
         "MyKokkos_FUNCTION std::size_t f() const { return 1; }",
         "f",
         "",
-        None,
+        Some("A"),
     ),
     (
         "template<class T> KOKKOS_FUNCTION static std::size_t f() { return 1; }",
@@ -414,6 +412,52 @@ fn cpp_macro_shapes_keep_their_scope_in_every_context() {
                     .join(".")],
             };
             assert_eq!(got, want, "{shape} in context {i}");
+        }
+    }
+}
+
+/// Declarations behind a macro the reparse blanks, each tried in a class
+/// body and, where it is no member only, in a namespace and at top level.
+const MACRO_MEMBERS: &[(&str, bool)] = &[
+    ("KOKKOS_FUNCTION ~A() {}", true),
+    ("KOKKOS_FUNCTION virtual ~A() {}", true),
+    ("KOKKOS_FUNCTION A(std::size_t n): a(n) {}", true),
+    ("KOKKOS_FUNCTION A(int n) noexcept : a(n), b{n} {}", true),
+    ("KOKKOS_FUNCTION double eps(T x) const { return 1; }", false),
+    (
+        "KOKKOS_INLINE_FUNCTION unsigned long long h() { return 0; }",
+        false,
+    ),
+    (
+        "MyKokkos_FUNCTION std::size_t f() const { return 1; }",
+        false,
+    ),
+];
+
+#[test]
+fn cpp_macro_before_a_declaration_reads_as_if_it_were_not_there() {
+    let key = |src: &str| {
+        let mut v: Vec<_> = one("a.H", "", src)
+            .into_iter()
+            .map(|s| (s.name, s.kind, s.scope))
+            .collect();
+        v.sort();
+        v
+    };
+    for &(decl, member) in MACRO_MEMBERS {
+        let (_, bare) = decl.split_once(' ').expect("a macro");
+        let contexts: &[(&str, &str)] = if member {
+            &MACRO_CONTEXTS[..1]
+        } else {
+            MACRO_CONTEXTS
+        };
+        for (wrap, _) in contexts {
+            let want = key(&wrap.replace('%', bare));
+            assert!(
+                want.iter().any(|(_, k, _)| k == "function_definition"),
+                "{bare}"
+            );
+            assert_eq!(key(&wrap.replace('%', decl)), want, "{decl} in {wrap:?}");
         }
     }
 }

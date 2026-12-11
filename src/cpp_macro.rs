@@ -3,7 +3,7 @@
 //! the return type and `std::size_t f` as one name; in a class body its
 //! recovery swallows the rest of the file. `lang::parse` reparses a c++ file
 //! with errors once with these macros blanked, byte offsets kept. anagnosis
-//! units/extract.py applies the same rule, and both suites check it against
+//! units/cpp_macros.py applies the same rule, and both suites check it against
 //! the shared tests/fixtures/cpp_macro_blank.json.
 //!
 //! A macro exporting a class (`class API Foo final : public B { … }`) makes
@@ -14,20 +14,26 @@
 //! reparses such a file with those macros blanked, and a split head with its
 //! `#else` alternative and the directives blanked too.
 
+use crate::cpp_code;
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 use tree_sitter::{Node, Tree};
 
-/// anagnosis units/extract.py's `_CPP_MACRO` behind the `(?-u)` byte-mode
-/// flag. Group 1 is the macro, groups 2 and 3 the last segment of the
-/// qualified type before and after its `<…>`, group 4 the declared name.
+/// anagnosis units/cpp_macros.py's `_CPP_MACRO` behind the `(?-u)` byte-mode
+/// flag. Group 1 is the macro, groups 2 and 3 the last segment of a
+/// qualified type before and after its `<…>`, group 4 the declared name,
+/// group 5 the name of a constructor with an initializer list; a destructor
+/// has neither.
 const CPP_MACRO: &str = concat!(
-    r"(?-u)([A-Z][A-Z0-9_]{1,63})[ \t\r\n]+",
+    r"(?-u)([A-Z][A-Z0-9_]{1,63}|[A-Z][A-Za-z0-9_]{0,62}_[A-Z0-9_]{0,62}[A-Z0-9])[ \t\r\n]+",
     r"(?:(?:static|inline|constexpr|consteval|constinit|const|volatile|virtual|explicit|friend|extern|mutable|typename|__host__|__device__|__forceinline__)[ \t\r\n]+)*",
-    r"(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:[ \t\r\n]*::[ \t\r\n]*([A-Za-z_][A-Za-z0-9_]*))+",
+    r"(?:(?:(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:[ \t\r\n]*::[ \t\r\n]*([A-Za-z_][A-Za-z0-9_]*))+",
     r"(?:[ \t\r\n]*<[^;{}]{0,256}>(?:[ \t\r\n]*::[ \t\r\n]*([A-Za-z_][A-Za-z0-9_]*))*)?",
+    r"|(?:(?:signed|unsigned|short|long)[ \t\r\n]+)*(?:void|bool|char|char8_t|char16_t|char32_t|wchar_t|short|int|long|float|double|auto|signed|unsigned))",
     r"(?:[ \t\r\n*&]+(?:const|volatile))*[ \t\r\n*&]+([A-Za-z_][A-Za-z0-9_]*)",
+    r"|~[ \t\r\n]*[A-Za-z_][A-Za-z0-9_]*[ \t\r\n]*\(",
+    r"|([A-Za-z_][A-Za-z0-9_]*)[ \t\r\n]*\([^;{}?]{0,256}?\)[ \t\r\n]*(?:noexcept[ \t\r\n]*)?:[ \t\r\n]*[A-Za-z_])",
 );
 
 /// A name in group 4 that only qualifies a member: `UINT C::f const;`
@@ -309,62 +315,48 @@ fn export_spelling(m: &[u8]) -> bool {
 }
 
 /// `content` with every macro turned into spaces; `None` when there is none.
-/// A macro is group 1 of a `CPP_MACRO` match (2 to 64 bytes of A-Z 0-9 _
-/// starting with A-Z; then blanks, specifiers like `static`/`typename`/
-/// `__host__`, a `::`-qualified name, an optional `<…>` of at most 256 bytes
-/// without `;{}` and `::` members after it, optional `const`/`volatile`,
-/// blanks or `*`/`&`, and a name), unless it is preceded by an identifier byte
-/// or `:`, the qualified name ends in `operator` (`LPVOID C::operator
-/// new(size_t)`), the name is in `NOT_A_NAME` (`UINT C::f const;`), or its
-/// line, or the line a `\` continues it from, starts with `#` past
-/// ` \t\v\f\r`. So not `BOOL C::f()`, `T x::y = 0`, `ns::T C::operator
-/// bool()` or `#define M std::size_t n`.
+/// A macro is group 1 of a `CPP_MACRO` match in `cpp_code::code(content)`. Group 1 is 2
+/// to 64 bytes of A-Z 0-9 _ starting with A-Z, or an A-Z then letters, digits
+/// and `_` with lowercase letters only before an `_` that upper case follows
+/// to the end (`MyKokkos_FUNCTION`). After it come blanks, specifiers like
+/// `static`/`typename`/`__host__`, and then either a type and a name, a
+/// destructor (`~Foo(`) or a constructor with an initializer list
+/// (`Foo(int n) : a(n)`, only where `cpp_code::starts_declaration`). The type is a `::`-qualified name with an optional
+/// `<…>` of at most 256 bytes without `;{}` and `::` members after it, or
+/// builtin words (`unsigned long`, `double`); then optional
+/// `const`/`volatile`, blanks or `*`/`&`, and the name. Nothing is blanked
+/// when the macro is preceded by an identifier byte, `:` or a non-ASCII byte,
+/// the qualified name ends in `operator` (`LPVOID C::operator new(size_t)`),
+/// the name is in `NOT_A_NAME` (`UINT C::f const;`), or its line, or the line
+/// a `\` continues it from, starts with `#` past ` \t\v\f\r`. So not
+/// `BOOL C::f()`, `T x::y = 0`, `ns::T C::operator bool()`,
+/// `#define M std::size_t n` or `// KOKKOS_FUNCTION double f()`.
 pub(crate) fn blank(content: &str) -> Option<String> {
     static MACRO: OnceLock<regex::bytes::Regex> = OnceLock::new();
     let re = MACRO.get_or_init(|| regex::bytes::Regex::new(CPP_MACRO).expect("valid pattern"));
     let src = content.as_bytes();
+    let code = cpp_code::code(src);
     let mut out = src.to_vec();
-    for caps in re.captures_iter(src) {
+    for caps in re.captures_iter(&code) {
         let m = caps.get(1).expect("group 1 always takes part");
-        let (start, end) = (m.start(), m.end());
-        if start > 0
-            && (src[start - 1].is_ascii_alphanumeric() || matches!(src[start - 1], b'_' | b':'))
-        {
-            continue;
+        if is_macro(&caps, &code, src) {
+            out[m.range()].fill(b' ');
         }
-        let last = caps.get(3).or_else(|| caps.get(2)).map(|g| g.as_bytes());
-        let name = caps.get(4).map(|g| g.as_bytes()).unwrap_or_default();
-        if last == Some(b"operator") || NOT_A_NAME.contains(&name) || in_directive(src, start) {
-            continue;
-        }
-        out[start..end].fill(b' ');
     }
     (out != src).then(|| String::from_utf8(out).expect("only ascii bytes were replaced"))
 }
 
-/// Whether byte `at` sits on a preprocessor line, `\`-continued lines included.
-fn in_directive(src: &[u8], at: usize) -> bool {
-    let line_start = |end: usize| {
-        src[..end]
-            .iter()
-            .rposition(|&b| b == b'\n')
-            .map_or(0, |i| i + 1)
-    };
-    let mut line = line_start(at);
-    while line > 0 {
-        let mut end = line - 1;
-        if end > 0 && src[end - 1] == b'\r' {
-            end -= 1;
-        }
-        if end == 0 || src[end - 1] != b'\\' {
-            break;
-        }
-        line = line_start(line - 1);
-    }
-    src[line..at]
-        .iter()
-        .find(|&&b| !matches!(b, b' ' | b'\t' | 0x0b | 0x0c | b'\r'))
-        == Some(&b'#')
+/// Whether the group 1 of `caps`, a `CPP_MACRO` match in `code`, the code of
+/// `src`, is a macro `blank` turns into spaces.
+fn is_macro(caps: &regex::bytes::Captures, code: &[u8], src: &[u8]) -> bool {
+    let start = caps.get(1).expect("group 1 always takes part").start();
+    let last = caps.get(3).or_else(|| caps.get(2)).map(|g| g.as_bytes());
+    let name = caps.get(4).map(|g| g.as_bytes()).unwrap_or_default();
+    !cpp_code::glued(code, start)
+        && (caps.get(5).is_none() || cpp_code::starts_declaration(code, start))
+        && last != Some(b"operator")
+        && !NOT_A_NAME.contains(&name)
+        && !cpp_code::in_directive(src, code, start)
 }
 
 /// ERROR and MISSING nodes in `tree`.
@@ -393,18 +385,52 @@ mod tests {
     use super::*;
     use crate::lang::{for_path, forget_trees, parse, PARSE_COUNT};
 
+    const FIXTURE: &str = include_str!("../tests/fixtures/cpp_macro_blank.json");
+
     // the same file is checked in anagnosis tests/fixtures: both sides must
     // blank the same bytes
     #[test]
     fn blanks_what_the_shared_corpus_says() {
-        let corpus: Vec<serde_json::Value> =
-            serde_json::from_str(include_str!("../tests/fixtures/cpp_macro_blank.json"))
-                .expect("corpus parses");
-        assert!(corpus.len() > 1000);
-        for case in corpus {
+        let fixture: serde_json::Value = serde_json::from_str(FIXTURE).expect("fixture parses");
+        assert_eq!(
+            CPP_MACRO.strip_prefix("(?-u)"),
+            fixture["pattern"].as_str(),
+            "the pattern differs from the fixture's"
+        );
+        let cases = fixture["cases"].as_array().expect("cases");
+        assert!(cases.len() > 1000);
+        assert!(cases.iter().filter(|c| !c["blanked"].is_null()).count() > 300);
+        for case in cases {
             let src = case["source"].as_str().expect("source");
             assert_eq!(blank(src).as_deref(), case["blanked"].as_str(), "{src:?}");
         }
+    }
+
+    #[test]
+    fn the_fixture_is_what_its_generator_writes() {
+        let script = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/cpp_macro_blank.py"
+        );
+        let python = ["python3", "python"].into_iter().find(|py| {
+            std::process::Command::new(py)
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        });
+        let Some(python) = python else {
+            eprintln!("skipped: neither python3 nor python runs, so {script} is not checked");
+            return;
+        };
+        let out = std::process::Command::new(python)
+            .args([script, "--check"])
+            .output()
+            .expect("the generator runs");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     fn parses(src: &str) -> (Tree, usize) {
