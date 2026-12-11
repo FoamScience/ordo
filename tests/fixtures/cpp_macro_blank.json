@@ -1,8 +1,9 @@
 {
 "pattern": "([A-Z][A-Z0-9_]{1,63}|[A-Z][A-Za-z0-9_]{0,62}_[A-Z0-9_]{0,62}[A-Z0-9])[ \\t\\r\\n]+(?:(?:static|inline|constexpr|consteval|constinit|const|volatile|virtual|explicit|friend|extern|mutable|typename|__host__|__device__|__forceinline__)[ \\t\\r\\n]+|\\[\\[[^\\[\\];{}]{0,256}\\]\\][ \\t\\r\\n]*)*(?:(?:(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?(?:[ \\t\\r\\n]*::[ \\t\\r\\n]*([A-Za-z_][A-Za-z0-9_]*)(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?)+|(?:(?:signed|unsigned|short|long)[ \\t\\r\\n]+)*(?:void|bool|char|char8_t|char16_t|char32_t|wchar_t|short|int|long|float|double|auto|signed|unsigned))(?:[ \\t\\r\\n*&]+(?:const|volatile))*[ \\t\\r\\n*&]+([A-Za-z_][A-Za-z0-9_]*)|~[ \\t\\r\\n]*[A-Za-z_][A-Za-z0-9_]*[ \\t\\r\\n]*\\(|operator[ \\t\\r\\n]+(?:const[ \\t\\r\\n]+)?([A-Za-z_][A-Za-z0-9_]*)(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?(?:[ \\t\\r\\n]*::[ \\t\\r\\n]*[A-Za-z_][A-Za-z0-9_]*(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?)*[ \\t\\r\\n*&]*\\(|([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*\\((?:[^;{}?()]|\\{[^;{}?]*\\}|\\((?:[^;{}()]|\\([^;{}()]*\\))*\\)){0,256}\\)(?:[ \\t\\r\\n]*(?:noexcept(?:[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))?|const|volatile|[A-Z][A-Z0-9_]*\\b(?:[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))?))*[ \\t\\r\\n]*(?:try\\b[ \\t\\r\\n]*)?:[ \\t\\r\\n]*[A-Za-z_]|(decltype[ \\t\\r\\n]*\\([^;{}]{0,256}?\\)|(?:::)?[A-Za-z_][A-Za-z0-9_]*(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?)(?:[ \\t\\r\\n*&]+(?:const|volatile))*[ \\t\\r\\n*&]+([A-Za-z_][A-Za-z0-9_]*)|([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*\\((?:[^;{}?()]|\\{[^;{}?]*\\}|\\((?:[^;{}()]|\\([^;{}()]*\\))*\\)){0,256}\\)(?:(?:[ \\t\\r\\n]*(?:noexcept(?:[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))?|const|volatile))*[ \\t\\r\\n]*(?:;|=[ \\t\\r\\n]*(?:default|delete)[ \\t\\r\\n]*;)|(?:[ \\t\\r\\n]*(?:noexcept(?:[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))?|const|volatile|[A-Z][A-Z0-9_]*\\b(?:[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))?))*[ \\t\\r\\n]*(?:\\{|try[ \\t\\r\\n]*\\{|requires\\b[ \\t\\r\\n]*[A-Za-z_(]))|([A-Za-z_][A-Za-z0-9_]*)(?:[ \\t\\r\\n]*<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>){0,256}>)?[ \\t\\r\\n]*::[ \\t\\r\\n]*~?[ \\t\\r\\n]*([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*\\()",
-"types": "\\b(?:class|struct|union|enum)[ \\t\\r\\n]+(?:(?:\\[\\[[^\\[\\];{}]{0,256}\\]\\]|alignas[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)|__attribute__[ \\t\\r\\n]*\\(\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)\\)|__declspec[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))[ \\t\\r\\n]*)*(?:([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]+final\\b|(?:[A-Z][A-Z0-9_]*[ \\t\\r\\n]+)?([A-Za-z_][A-Za-z0-9_]*))[ \\t\\r\\n]*(?:(?:final\\b|(?:\\[\\[[^\\[\\];{}]{0,256}\\]\\]|alignas[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)|__attribute__[ \\t\\r\\n]*\\(\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)\\)|__declspec[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))|[A-Z][A-Z0-9_]*\\b(?:[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))?)[ \\t\\r\\n]*)*[:{;<]|\\btypedef\\b[^;{}]*?([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*(?:\\[[^;\\]]*\\][ \\t\\r\\n]*)*;|\\}([ \\t\\r\\n*&]*[A-Za-z_][A-Za-z0-9_]*(?:[ \\t\\r\\n]*(?:\\[[^;\\]]*\\][ \\t\\r\\n]*)*,[ \\t\\r\\n*&]*[A-Za-z_][A-Za-z0-9_]*)*)[ \\t\\r\\n]*[;,\\[]|\\busing[ \\t\\r\\n]+([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*=",
+"types": "\\b(?:class|struct|union|enum)[ \\t\\r\\n]+(?:(?:\\[\\[[^\\[\\];{}]{0,256}\\]\\]|alignas[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)|__attribute__[ \\t\\r\\n]*\\(\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)\\)|__declspec[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))[ \\t\\r\\n]*)*(?:([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]+final\\b|(?:[A-Z][A-Z0-9_]*[ \\t\\r\\n]+)?([A-Za-z_][A-Za-z0-9_]*))[ \\t\\r\\n]*(?:(?:final\\b|(?:\\[\\[[^\\[\\];{}]{0,256}\\]\\]|alignas[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)|__attribute__[ \\t\\r\\n]*\\(\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)\\)|__declspec[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))|[A-Z][A-Z0-9_]*\\b(?:[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))?)[ \\t\\r\\n]*)*(?:(?:[A-Z_][A-Z0-9_]*)?[a-z][A-Za-z0-9_]*\\b[ \\t\\r\\n]*[:{]|[:{;<])|\\btypedef\\b[^;{}]*?([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*(?:\\[[^;\\]]*\\][ \\t\\r\\n]*)*;|\\}([ \\t\\r\\n*&]*[A-Za-z_][A-Za-z0-9_]*(?:[ \\t\\r\\n]*(?:\\[[^;\\]]*\\][ \\t\\r\\n]*)*,[ \\t\\r\\n*&]*[A-Za-z_][A-Za-z0-9_]*)*)[ \\t\\r\\n]*[;,\\[]|\\busing[ \\t\\r\\n]+([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]*=",
 "declarator": "(?:^|,)[ \\t\\r\\n*&]*([A-Za-z_][A-Za-z0-9_]*)",
-"class_head": "\\b(?:class|struct|union)[ \\t\\r\\n]+(?:(?:\\[\\[[^\\[\\];{}]{0,256}\\]\\]|alignas[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)|__attribute__[ \\t\\r\\n]*\\(\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)\\)|__declspec[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))[ \\t\\r\\n]*)*(?:([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]+final\\b|(?:[A-Z][A-Z0-9_]*[ \\t\\r\\n]+)?([A-Za-z_][A-Za-z0-9_]*))[ \\t\\r\\n]*(?:<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:(?:[^;{}<>()]|\\([^;{}()]*\\))|<(?:[^;{}<>()]|\\([^;{}()]*\\))*>)*>){0,256}>[ \\t\\r\\n]*)?(?:(?:final\\b|(?:\\[\\[[^\\[\\];{}]{0,256}\\]\\]|alignas[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)|__attribute__[ \\t\\r\\n]*\\(\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)\\)|__declspec[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))|[A-Z][A-Z0-9_]*\\b(?:[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))?)[ \\t\\r\\n]*)*(?:[:#][^;{}]*)?$",
+"class_head": "\\b(?:class|struct|union)[ \\t\\r\\n]+(?:(?:\\[\\[[^\\[\\];{}]{0,256}\\]\\]|alignas[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)|__attribute__[ \\t\\r\\n]*\\(\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)\\)|__declspec[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))[ \\t\\r\\n]*)*(?:([A-Za-z_][A-Za-z0-9_]*)[ \\t\\r\\n]+final\\b|(?:[A-Z][A-Z0-9_]*[ \\t\\r\\n]+)?([A-Za-z_][A-Za-z0-9_]*))[ \\t\\r\\n]*",
+"head_tail": "[ \\t\\r\\n]*(?:(?:final\\b|(?:\\[\\[[^\\[\\];{}]{0,256}\\]\\]|alignas[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)|__attribute__[ \\t\\r\\n]*\\(\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\)\\)|__declspec[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))|[A-Z][A-Z0-9_]*\\b(?:[ \\t\\r\\n]*\\((?:[^;{}()]|\\([^;{}()]*\\)){0,256}\\))?)[ \\t\\r\\n]*)*(?:(?:[A-Z_][A-Z0-9_]*)?[a-z][A-Za-z0-9_]*\\b[ \\t\\r\\n]*)?",
 "cases": [
 {
 "source": "  [[nodiscard]] KOKKOS_FUNCTION std::size_t f() const {}",
@@ -585,6 +586,130 @@
 "blanked": "struct Foo : Bar<int> {\n                  Foo() {}\n};"
 },
 {
+"source": "struct Foo\n#define X 1\nvoid f() { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : Bar\n#define X 1\nvoid f() { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : Bar x::f() { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo;\nauto f() -> struct Foo { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo;\nauto f()->struct Foo { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : public A, private ::ns::B<C<D>>, virtual protected E<T>::F...\n#if X \\\n  && Y\n, public G\n#endif\n{ KOKKOS_FUNCTION Foo() {} };",
+"blanked": "struct Foo : public A, private ::ns::B<C<D>>, virtual protected E<T>::F...\n#if X \\\n  && Y\n, public G\n#endif\n{                 Foo() {} };"
+},
+{
+"source": "struct Foo : public MACRO(Bar) {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : public MACRO(Bar) {\n                  Foo() {}\n};"
+},
+{
+"source": "template <class T, class U> struct Foo : Bar<T>::template X<U> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "template <class T, class U> struct Foo : Bar<T>::template X<U> {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : decltype(auto) {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : decltype(auto) {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : decltype(x)::type {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : decltype(x)::type {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : Bar<1<<2> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : Bar<1<<2> {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : Bar<(f(1))> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : Bar<(f(1))> {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : Bar<f(g(1))> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : Bar<f(g(1))> {\n                  Foo() {}\n};"
+},
+{
+"source": "template <class T> struct Foo : std::enable_if_t<(sizeof(T) > 4)> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "template <class T> struct Foo : std::enable_if_t<(sizeof(T) > 4)> {\n                  Foo() {}\n};"
+},
+{
+"source": "template <class T> struct Foo<T, std::enable_if_t<(sizeof(T) > 4)>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "template <class T> struct Foo<T, std::enable_if_t<(sizeof(T) > 4)>> {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : std::is_same<decltype(f(x)),int> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : std::is_same<decltype(f(x)),int> {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : Bar<a[2]>, Baz<(a > b)> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : Bar<a[2]>, Baz<(a > b)> {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : Bar<x->y> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : Bar<x->y> {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : Bar<T> f() { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : Bar) { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : Bar<(T> { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : Bar<T { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : public { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : Bar * { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo : public B\n#if X\n{ KOKKOS_FUNCTION Foo() {} };",
+"blanked": "struct Foo : public B\n#if X\n{                 Foo() {} };"
+},
+{
+"source": "struct Foo : public B\r\n#if X\r\n{ KOKKOS_FUNCTION Foo() {} };",
+"blanked": "struct Foo : public B\r\n#if X\r\n{                 Foo() {} };"
+},
+{
+"source": "struct Foo\n#define LBRACE {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo\n#define LBRACE {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : B\n#if X \\\n{\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : B\n#if X \\\n{\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo\n#ifdef X\n  : public A\n#else\n  : public B\n#endif\n{ KOKKOS_FUNCTION Foo() {} };",
+"blanked": "struct Foo\n#ifdef X\n  : public A\n#else\n  : public B\n#endif\n{                 Foo() {} };"
+},
+{
+"source": "template <class T>\nstruct Foo final : public std::vector<T>\n{\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "template <class T>\nstruct Foo final : public std::vector<T>\n{\n                  Foo() {}\n};"
+},
+{
 "source": "struct alignas(16) Foo {\n  KOKKOS_FUNCTION Foo() {}\n};",
 "blanked": "struct alignas(16) Foo {\n                  Foo() {}\n};"
 },
@@ -650,18 +775,74 @@
 },
 {
 "source": "template <class T> struct Foo<A<B<C<T>>>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
-"blanked": null
+"blanked": "template <class T> struct Foo<A<B<C<T>>>> {\n                  Foo() {}\n};"
 },
 {
 "source": "template <class T> struct Foo<A<B<C<D<T>>>>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
-"blanked": null
+"blanked": "template <class T> struct Foo<A<B<C<D<T>>>>> {\n                  Foo() {}\n};"
+},
+{
+"source": "template <class T> struct Foo<A<B<C<D<E<F<G<T>>>>>>>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "template <class T> struct Foo<A<B<C<D<E<F<G<T>>>>>>>> {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo : A<B<C<D<E<F<G<int>>>>>>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo : A<B<C<D<E<F<G<int>>>>>>> {\n                  Foo() {}\n};"
+},
+{
+"source": "template <class T> struct Foo<A<B<C<D<E<F<G<H<I<T>>>>>>>>>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "template <class T> struct Foo<A<B<C<D<E<F<G<H<I<T>>>>>>>>>> {\n                  Foo() {}\n};"
 },
 {
 "source": "struct Foo lowermacro {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo lowermacro {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo FOO_ALIGN(8) final lowermacro : public B {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo FOO_ALIGN(8) final lowermacro : public B {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo lowermacro FOO_ALIGN(8) {\n  KOKKOS_FUNCTION Foo() {}\n};",
 "blanked": null
 },
 {
+"source": "struct Foo a b {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": null
+},
+{
+"source": "struct Foo;\nstruct Foo make() { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct Foo;\nstruct Foo make(int a) const { LOG Foo(x); }",
+"blanked": null
+},
+{
+"source": "struct My_T x;\nMy_T list_t p;",
+"blanked": "struct My_T x;\n     list_t p;"
+},
+{
+"source": "struct My_T x {};\nMy_T list_t p;",
+"blanked": null
+},
+{
+"source": "struct My_T x : B {};\nMy_T list_t p;",
+"blanked": null
+},
+{
+"source": "struct Foo x {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo x {\n                  Foo() {}\n};"
+},
+{
 "source": "struct Foo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA x {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": "struct Foo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA x {\n                  Foo() {}\n};"
+},
+{
+"source": "struct Foo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA x y {\n  KOKKOS_FUNCTION Foo() {}\n};",
+"blanked": null
+},
+{
+"source": "struct Foo AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA x() {\n  KOKKOS_FUNCTION Foo() {}\n};",
 "blanked": null
 },
 {
@@ -745,12 +926,28 @@
 "blanked": null
 },
 {
+"source": "struct Foo {\n  KOKKOS_FUNCTION Foo(int) && noexcept {}\n};",
+"blanked": null
+},
+{
 "source": "struct Foo {\n  KOKKOS_FUNCTION Foo(int) -> int {}\n};",
+"blanked": null
+},
+{
+"source": "struct Foo {\n  KOKKOS_FUNCTION Foo(int n) -> Foo : a(n) {}\n};",
+"blanked": null
+},
+{
+"source": "struct Foo {\n  DECLARE Foo(int) -> A {}\n};",
 "blanked": null
 },
 {
 "source": "struct Foo {\n  DECLARE Foo(int) CONST {}\n};",
 "blanked": "struct Foo {\n          Foo(int) CONST {}\n};"
+},
+{
+"source": "struct Foo {\n  DECLARE Foo(int) = 0;\n};",
+"blanked": null
 },
 {
 "source": "struct Foo { KOKKOS Foo(int a) AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA x; };",
