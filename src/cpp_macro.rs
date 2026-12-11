@@ -880,6 +880,13 @@ impl<'c> Scopes<'c> {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// the bytes `class_head` and the `bases` and `group_end` loops it runs
+    /// have read, so a test sees one that rereads its input
+    static HEAD_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The class a `{` opens, from `head`, the text since the last `;`, `{` or
 /// `}`: the name of the first `CLASS_HEAD` match not after `->` followed only
 /// by template arguments (see `group_end`), a `HEAD_TAIL` and base clauses
@@ -902,12 +909,16 @@ fn class_head(head: &[u8]) -> Option<&[u8]> {
     let mut at = 0;
     while let Some(caps) = name.captures_at(head, at) {
         let m = caps.get(0).expect("the match");
+        #[cfg(test)]
+        HEAD_READ.with(|c| c.set(c.get() + m.end() - at));
         let (mut ok, mut reached) = (true, m.end());
         if head.get(reached) == Some(&b'<') {
             (ok, reached) = group_end(head, reached);
         }
         if ok {
             let tail_len = tail.find(&head[reached..]).map_or(0, |t| t.end());
+            #[cfg(test)]
+            HEAD_READ.with(|c| c.set(c.get() + tail_len));
             (ok, reached) = bases(head, reached + tail_len);
             if ok && !after_arrow(head, m.start()) {
                 return caps.get(1).or_else(|| caps.get(2)).map(|g| g.as_bytes());
@@ -937,6 +948,8 @@ fn bases(code: &[u8], at: usize) -> (bool, usize) {
     let (mut state, mut i) = (b' ', at);
     while i < code.len() {
         let (kind, after) = base_token(code, i);
+        #[cfg(test)]
+        HEAD_READ.with(|c| c.set(c.get() + after - i));
         if kind == b' ' {
             i = after;
             continue;
@@ -1018,6 +1031,8 @@ fn group_end(code: &[u8], at: usize) -> (bool, usize) {
     let mut closes: Vec<u8> = vec![];
     let mut i = at;
     while i < code.len() {
+        #[cfg(test)]
+        HEAD_READ.with(|c| c.set(c.get() + 1));
         let top = closes.last().copied();
         if top == Some(b'>') && code[i..].starts_with(b"<<") {
             i += 2;
@@ -1164,6 +1179,11 @@ mod tests {
         }
     }
 
+    /// The length a long class head's unit is repeated to, and how many times
+    /// longer the longest head is.
+    const HEAD_BYTES: usize = 13_000;
+    const SCALE: usize = 8;
+
     /// anagnosis tests/test_units.py's long class heads: what stands before
     /// the unit, the unit repeated, and whether the head opens a class body.
     const HEAD_UNITS: &[(&str, &str, bool)] = &[
@@ -1194,7 +1214,10 @@ mod tests {
     fn a_class_head_past_100_kb_opens_its_body_as_a_short_one_would() {
         const CTOR: &str = "{ KOKKOS_FUNCTION Foo() {} };";
         for &(lead, unit, opens) in HEAD_UNITS {
-            let head = format!("struct Foo{lead}{}", unit.repeat(8 * (13_000 / unit.len())));
+            let head = format!(
+                "struct Foo{lead}{}",
+                unit.repeat(SCALE * (HEAD_BYTES / unit.len()))
+            );
             assert!(head.len() > 100_000);
             let src = format!("{head}\n\n{CTOR}");
             let blanked = opens.then(|| src.replace("KOKKOS_FUNCTION", &" ".repeat(15)));
@@ -1204,6 +1227,27 @@ mod tests {
                 None,
                 "{lead:?} {unit:?}"
             );
+        }
+    }
+
+    /// A class head that opens a body is read to its end, and `SCALE` times
+    /// its length reads at most `SCALE` times the bytes (see `HEAD_READ`): a
+    /// fixed count plus a count per unit, where a loop in `bases` or
+    /// `group_end` that rereads its input reads up to `SCALE` squared.
+    #[test]
+    fn a_class_head_is_read_in_linear_time() {
+        for &(lead, unit, _) in HEAD_UNITS.iter().filter(|u| u.2) {
+            let n = HEAD_BYTES / unit.len();
+            let [small, large] = [n, SCALE * n].map(|k| {
+                let head = format!("struct Foo{lead}{}", unit.repeat(k));
+                HEAD_READ.with(|c| c.set(0));
+                let name = class_head(head.as_bytes());
+                let read = HEAD_READ.with(|c| c.get());
+                assert_eq!(name, Some(&b"Foo"[..]), "{lead:?} {unit:?}");
+                assert!(read >= head.len(), "{lead:?} {unit:?}: {read}");
+                read
+            });
+            assert!(large <= SCALE * small, "{lead:?} {unit:?}: {small} {large}");
         }
     }
 
