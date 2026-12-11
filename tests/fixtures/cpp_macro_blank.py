@@ -27,13 +27,14 @@ FIXTURE = Path(__file__).with_suffix(".json")
 def patterns() -> dict[str, str]:
     if not MODULE.exists():
         stored = json.loads(FIXTURE.read_text(encoding="utf-8"))
-        return {k: stored[k] for k in ("pattern", "types", "class_head")}
+        return {k: stored[k] for k in ("pattern", "types", "declarator", "class_head")}
     spec = importlib.util.spec_from_file_location("cpp_macros", MODULE)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return {
         "pattern": module._CPP_MACRO.pattern.decode(),
         "types": module._TYPES.pattern.decode(),
+        "declarator": module._DECLARATOR.pattern.decode(),
         "class_head": module._CLASS_HEAD.pattern.decode(),
     }
 
@@ -143,6 +144,8 @@ CASES = [
     # a typedef of a struct with a body declares the names after its `}`
     "typedef struct node { int x; } *PNODE;\nPNODE list_t p;",
     "typedef struct { int x; } VEC, *PVEC;\nVEC list_t v;",
+    "typedef struct { int x; } NODE, *PNODE;\nPNODE list_t p;",
+    "typedef struct { int x; } A_T, B_T[4], *C_T;\nB_T list_t b;\nC_T list_t c;",
     # a template argument list ends at its `>`, so the macro after `f(` is found
     "«AB» Foo<A> f(«CD» std::size_t n, Bar<B> g)",
     # each segment of a qualified type may take one
@@ -192,6 +195,73 @@ CASES = [
     "struct A {};\nHRESULT Init() { return 0; }",
     "struct Foo {};\nint x = FOO Foo() {}",
     "struct Foo {};\nFOO Foo(3) + 1;",
+    # a function whose head names a class is no class body
+    "struct Foo {};\nvoid g(struct Foo* p) { LOG Foo(x); }",
+    "template <class Foo> Foo f() { LOG Foo(x); }",
+    "struct Foo {};\nstruct Foo* make() { LOG Foo(x); }",
+    "struct Foo {};\nstruct Foo x = { LOG Foo(x); }",
+    "struct Foo : Bar<int> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    # attributes before a class name, and a class named like a macro and final
+    "struct alignas(16) Foo {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct alignas(alignof(T)) Foo {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct __attribute__((aligned(16))) Foo {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "class __declspec(align(16)) Foo {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct [[nodiscard]] alignas(8) API Foo final {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct FOO final {\n  «KOKKOS_FUNCTION» FOO() {}\n};",
+    "class Foo final {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct alignas(16) NODE { int x; };\nNODE list_t p;",
+    # attributes and macros after a class name, before or after `final`
+    "struct Foo __attribute__((packed)) {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo [[deprecated]] {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "class Foo FINAL {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "class Foo final FOO_ALIGN(8) : public B {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct NODE __attribute__((packed)) { int x; };\nNODE list_t p;",
+    # known limitation: of two all-caps words after `struct` the first reads as an export macro
+    "struct NODE FINAL { int x; };\n«NODE» list_t p;",
+    # template arguments of a class head nest three levels deep
+    "template <class T> struct Foo<A<B<T>>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "template <class T> struct Foo<std::vector<std::pair<int,T>>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    # known limitation: not four or more, nor a lowercase macro after the name
+    "template <class T> struct Foo<A<B<C<T>>>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+    "template <class T> struct Foo<A<B<C<D<T>>>>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
+    "struct Foo lowermacro {\n  KOKKOS_FUNCTION Foo() {}\n};",
+    # a run of capitals that is no macro list ends the match without trying its splits
+    "struct Foo " + "A" * 200 + " x {\n  KOKKOS_FUNCTION Foo() {}\n};",
+    "struct Foo " + "A" * 200 + " x;\nFoo list_t p;",
+    "struct FOO final { int x; };\nFOO list_t p;",
+    # what may follow a plain constructor's parameters
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int n) volatile {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int) requires true;\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo() try {} catch (...) {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int n) KOKKOS_NOEXCEPT {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int a = {}) {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int a = {1, 2}) noexcept(true) {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int n) noexcept(false) : a(n) {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int n) KOKKOS_NOEXCEPT : a(n) {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int n) GUARDED_BY(m) {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int n) NOEXCEPT_IF(x) : a(n) {}\n};",
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int a = (b ? 1 : 2)) {}\n};",
+    "struct Foo {};\nLOG Foo(x) KOKKOS_NOEXCEPT;",
+    # a statement in a class body: a macro after the parentheses only before a body or an
+    # initializer list, a `requires` only before its constraint
+    "struct Foo {\n  LOG Foo(x) requires;\n};",
+    "struct Foo {\n  DECLARE Foo(int) CONST;\n};",
+    # known limitation: so a declaration with a macro there is not blanked
+    "struct Foo {\n  KOKKOS_FUNCTION Foo(int n) KOKKOS_NOEXCEPT;\n};",
+    # no constructor takes a ref-qualifier or a trailing return type
+    "struct Foo {\n  KOKKOS_FUNCTION Foo() & {}\n};",
+    "struct Foo {\n  KOKKOS_FUNCTION Foo() -> Foo {}\n};",
+    "struct Foo {\n  KOKKOS_FUNCTION Foo(int) & {}\n};",
+    "struct Foo {\n  KOKKOS_FUNCTION Foo(int) -> int {}\n};",
+    # known limitation: a statement macro before a `{` reads as a constructor's
+    "struct Foo {\n  «DECLARE» Foo(int) CONST {}\n};",
+    "struct Foo { KOKKOS Foo(int a) " + "A" * 200 + " x; };",
+    # a function-try-block before an initializer list
+    "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int a) try : a(1) {} catch (...) {}\n};",
+    "struct Foo { void g() { LOG Foo(x) requires; } };",
+    # known limitation: a class head `#ifdef` splits opens two bodies, so the class reads as open
+    # past its end
+    "#ifdef X\nclass Foo : public B {\n#else\nclass Foo : public C {\n#endif\n};\n«LOG» Foo(x);",
     # intended: an all-caps word before a builtin type is a macro in practice; `CONST` is one in
     # the Win32 headers, so blanking it leaves `int x`, the same declaration less its const
     "«CONST» int x;",
