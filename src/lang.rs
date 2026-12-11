@@ -1647,12 +1647,17 @@ pub(crate) fn parse(spec: &LangSpec, content: &str) -> Option<Tree> {
             *last_lang = spec.name;
         }
         let tree = parser.parse(content, None)?;
-        if spec.name == "cpp" && tree.root_node().has_error() {
-            return Some(cpp_macro::reparse(tree, content, |blanked| {
-                #[cfg(test)]
-                PARSE_COUNT.with(|c| c.set(c.get() + 1));
-                parser.parse(blanked, None)
-            }));
+        if spec.name != "cpp" {
+            return Some(tree);
+        }
+        let mut reparse = |blanked: &str| {
+            #[cfg(test)]
+            PARSE_COUNT.with(|c| c.set(c.get() + 1));
+            parser.parse(blanked, None)
+        };
+        let (tree, content) = cpp_macro::unexport(tree, content, &mut reparse);
+        if tree.root_node().has_error() {
+            return Some(cpp_macro::reparse(tree, &content, reparse));
         }
         Some(tree)
     })?;

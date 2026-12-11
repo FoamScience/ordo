@@ -67,8 +67,7 @@ fn typedef_alias(n: Node, src: &[u8]) -> Option<String> {
 }
 
 /// The name a c/c++ namespace, class, struct or union `n` is known by. An
-/// unnamed `typedef struct { … } T` is `T`; `class API Foo { … }`, which
-/// tree-sitter reads as a function `Foo` returning `class API`, is `Foo`.
+/// unnamed `typedef struct { … } T` is `T`.
 fn scope_name(n: Node, src: &[u8]) -> Option<String> {
     match n.kind() {
         "namespace_definition" => n.child_by_field_name("name").and_then(|m| text(m, src)),
@@ -80,32 +79,8 @@ fn scope_name(n: Node, src: &[u8]) -> Option<String> {
                 p.child_by_field_name("type").filter(|t| *t == n)?;
                 typedef_alias(p, src)
             }),
-        "function_definition" => exported_class_name(n, src),
         _ => None,
     }
-}
-
-/// `Foo` in `class API Foo { … }`: the first identifier after `class API`, an
-/// ERROR's included, since tree-sitter takes `Foo : public B` or `Foo final`
-/// apart in more than one way. A function returning a struct
-/// (`struct stat f() { … }`) has a function declarator, and no such name.
-fn exported_class_name(n: Node, src: &[u8]) -> Option<String> {
-    let ty = n
-        .child_by_field_name("type")
-        .filter(|t| is_specifier(t.kind()) && t.child_by_field_name("body").is_none())?;
-    n.child_by_field_name("declarator")
-        .filter(|d| d.kind() == "identifier")?;
-    let mut cur = n.walk();
-    let first = n
-        .named_children(&mut cur)
-        .skip_while(|c| *c != ty)
-        .skip(1)
-        .find_map(|c| match c.kind() {
-            "identifier" => Some(c),
-            "ERROR" => c.named_child(0).filter(|i| i.kind() == "identifier"),
-            _ => None,
-        });
-    first.and_then(|f| text(f, src))
 }
 
 /// What a c++ declarator holds past the return type tree-sitter folded into
