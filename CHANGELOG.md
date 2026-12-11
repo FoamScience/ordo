@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.8.0](https://github.com/FoamScience/ordo/compare/v0.7.0...v0.8.0) (2026-12-11)
+
+
+### Features
+
+* **lang:** register a Lean 4 grammar so theorems and defs become units ([81b509f](https://github.com/FoamScience/ordo/commit/81b509f5f4ca95a8ee83b21dd61efb8ee56132d4))
+* **lang:** register an OpenFOAM dictionary grammar so case keys become units ([0cdb2aa](https://github.com/FoamScience/ordo/commit/0cdb2aa1c0c14750c340b5a58296e7ff5ea1cbd6))
+* **web:** code-pane text copies clean, keeps its selection, and y/Y copy lines and hunk ([ccfd4ff](https://github.com/FoamScience/ordo/commit/ccfd4ff64848b15be365558672db8ca773be9694))
+* **web:** icons for the margin, band and pills, with their words in tooltips ([814803f](https://github.com/FoamScience/ordo/commit/814803f2ca788971e25719bd35caee21dfccf903))
+
+
+### Bug Fixes
+
+* **engine:** a removed definition lined up with an unrelated new one is its own removal ([61a2a42](https://github.com/FoamScience/ordo/commit/61a2a4250f693a8f43d59811b3b8ef7c4fef8987))
+* **engine:** keep every c++ qualifier segment in a definition's scope; a file-scope A::f stays reachable from other files unless A is X&lt;T&gt;, X::X/~X or a class the file defines ([ca1d018](https://github.com/FoamScience/ordo/commit/ca1d0180218a2edbee3482239d0b31ac73484007))
+* **engine:** name unnamed typedef structs and macro-exported c++ classes, keep a qualified def's class in its rationale, and harden macro recovery and constructor detection ([beee052](https://github.com/FoamScience/ordo/commit/beee0527bed846ef31766ebbf3efc92ad645c705))
+* **engine:** scope c++ and java in-class constructors by their class and name macro-prefixed c++ functions by their declarator ([8375bc9](https://github.com/FoamScience/ordo/commit/8375bc9c497c5edb5ad45b036948ea02cc5dec68))
+* **engine:** scope function-local definitions by their function's resolved scope ([57f6e2b](https://github.com/FoamScience/ordo/commit/57f6e2bec7ce6e3c3e0b697b3f8b7ed20044bd9b))
+* **hunch:** give feature-gated grammars no lang slot so the feature schema is the same in every feature set ([66fc5b3](https://github.com/FoamScience/ordo/commit/66fc5b398c090cd79e1130d29a9311dd8f69a409))
+* **lang:** blank a c++ macro before an unqualified or templated qualified type, a constructor in its class body or out of it, and a conversion operator, never before a qualifier or an all-caps type ([a74c980](https://github.com/FoamScience/ordo/commit/a74c980f49b948f8857c33816302be71380657da))
+* **lang:** blank an all-caps macro before a qualified c++ return type and reparse when the tree has errors ([e1e332d](https://github.com/FoamScience/ordo/commit/e1e332df589c8815697728ca7b3ae21b35375aa6))
+* **lang:** never blank a c++ macro in a comment or literal or after a non-ascii byte, blank one before a destructor, an init-list constructor or a builtin type and a mixed-case one ending in upper case, and build the shared fixture from a committed generator ([2776d5a](https://github.com/FoamScience/ordo/commit/2776d5a95bf51c53f4ff08b38ead4fb9243a0e57))
+* **lang:** read a c++ class head of any length again, build both constructor qualifier patterns from one definition, and check every fixture pattern compiles ([5a0f50e](https://github.com/FoamScience/ordo/commit/5a0f50e6605b617fa9e0d91114399e84c3bf5b72))
+* **lang:** read a c++ class name past attributes and before final, open no class body for a function naming a class, take more constructor tails, and register every typedef name after a brace ([d8f363b](https://github.com/FoamScience/ordo/commit/d8f363b898357047382b1e2c05447b4a2e95d61d))
+* **lang:** read c++ class head bases with a balanced scanner, end a head at its directives and before an arrow, and take one lowercase word or template arguments of any depth after a class name ([ceccf71](https://github.com/FoamScience/ordo/commit/ceccf71480516085a0b18f2ec99dc9f2d7b24e0b))
+* **lang:** recover q_object before an access specifier and an ifdef-split exported class head, close every typedef name of a struct, and keep a free def beside qualified bindings in rationales ([9159d49](https://github.com/FoamScience/ordo/commit/9159d4907a7d9bb56ff1155d47c38753b2c8aeb4))
+* **lang:** reparse a c++ class exported through a macro with the macro blanked so it is a class with its members and final is no symbol ([61f01e8](https://github.com/FoamScience/ordo/commit/61f01e8c384fc64988766b517bf7bcaf5e4ca611))
+* **rationale:** a decorator-only hunk of an added definition says it adds a decorator ([58ce45e](https://github.com/FoamScience/ordo/commit/58ce45eb1015a8d2d5f80bdfc91110fdd32e3aa7))
+* **rationale:** a moved definition is added, java member calls and prototype parameters are not uses of a same-named local ([9d8f474](https://github.com/FoamScience/ordo/commit/9d8f4745e6d6a14a37286de1c6c6105823f9b1e1))
+* **rationale:** a test that calls a macro, or a function from a helper, uses it instead of testing it ([36bcc0c](https://github.com/FoamScience/ordo/commit/36bcc0cfeacdd0d3ec02e51d15895cd7b96cac44))
+* **rationale:** an import hunk that only adds names to a statement names the arrivals, not the names it kept ([b16c5e6](https://github.com/FoamScience/ordo/commit/b16c5e6a1e8a2898e169db953c3ee76c4f5c340b))
+* **rationale:** an import whose module changed or whose glob was added or dropped is not formatting, and the glob is named ([d5f556a](https://github.com/FoamScience/ordo/commit/d5f556a4a8df87035d7c3bbca81652d61e24f75c))
+* **rationale:** an imported name is compared with its own module, a glob insert names the glob ([3c5a42a](https://github.com/FoamScience/ordo/commit/3c5a42adf8ea3c97e807c9e5fad02260400699bb))
+* **rationale:** rename pairing needs real body overlap in data and prose, catches empty-bodied typo renames, and names a rename's other edits ([74778a7](https://github.com/FoamScience/ordo/commit/74778a7c9425aa96a62cb3518fb9f147f94d0317))
+* **rationale:** rust attributes stay in the piece of the item they mark, so a large insertion cuts no attribute-only card ([9fa6ad8](https://github.com/FoamScience/ordo/commit/9fa6ad801d8dc8f81122d5791c6e9f4853079f48))
+* **web:** next-hunk text above the buttons, hunk labels on the kicker line ([936bcf7](https://github.com/FoamScience/ordo/commit/936bcf7622d8470a89c6d02d4c75a5e2112e692f))
+
 ## [0.7.0](https://github.com/FoamScience/ordo/compare/v0.6.0...v0.7.0) (2026-11-22)
 
 
