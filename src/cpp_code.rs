@@ -186,38 +186,37 @@ fn template_head(code: &[u8], at: usize) -> bool {
     false
 }
 
-/// Whether byte `at` of `code` sits on a preprocessor line, `\`-continued
-/// lines included, in `code` or in `src`, the text it is the code of: a
-/// comment before the `#` hides it from `src`, a comment or string ending in
-/// `\` hides the continuation from `code`.
-pub(crate) fn in_directive(src: &[u8], code: &[u8], at: usize) -> bool {
-    directive_line(code, at) || directive_line(src, at)
+/// Which lines of a text are preprocessor lines: a line starting with `#`
+/// past ` \t\v\f\r`, and every line a `\` continues it to.
+pub(crate) struct Lines {
+    starts: Vec<usize>,
+    directive: Vec<bool>,
 }
 
-/// Whether byte `at` of `src` sits on a line starting with `#`, `\`-continued
-/// lines included.
-fn directive_line(src: &[u8], at: usize) -> bool {
-    let line_start = |end: usize| {
-        src[..end]
-            .iter()
-            .rposition(|&b| b == b'\n')
-            .map_or(0, |i| i + 1)
-    };
-    let mut line = line_start(at);
-    while line > 0 {
-        let mut end = line - 1;
-        if end > 0 && src[end - 1] == b'\r' {
-            end -= 1;
+impl Lines {
+    pub(crate) fn new(text: &[u8]) -> Self {
+        let starts: Vec<usize> = std::iter::once(0)
+            .chain((0..text.len()).filter(|&i| text[i] == b'\n').map(|i| i + 1))
+            .collect();
+        let mut directive: Vec<bool> = Vec::with_capacity(starts.len());
+        for &at in &starts {
+            let continued = text[..at].ends_with(b"\\\n") || text[..at].ends_with(b"\\\r\n");
+            let hash = text[at..]
+                .iter()
+                .find(|&&b| !matches!(b, b' ' | b'\t' | 0x0b | 0x0c | b'\r'))
+                == Some(&b'#');
+            directive.push(match directive.last() {
+                Some(&d) if continued => d,
+                _ => hash,
+            });
         }
-        if end == 0 || src[end - 1] != b'\\' {
-            break;
-        }
-        line = line_start(line - 1);
+        Lines { starts, directive }
     }
-    src[line..at]
-        .iter()
-        .find(|&&b| !matches!(b, b' ' | b'\t' | 0x0b | 0x0c | b'\r'))
-        == Some(&b'#')
+
+    /// Whether byte `at` sits on a preprocessor line.
+    pub(crate) fn directive(&self, at: usize) -> bool {
+        self.directive[self.starts.partition_point(|&s| s <= at) - 1]
+    }
 }
 
 #[cfg(test)]
