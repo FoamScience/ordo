@@ -45,20 +45,6 @@ macro_rules! arg {
         r"(?:[^;{}<>()]|\([^;{}()]*\))"
     };
 }
-/// The same nested three levels deep, for a class head.
-macro_rules! head_targs {
-    () => {
-        concat!(
-            "<(?:",
-            arg!(),
-            "|<(?:",
-            arg!(),
-            "|<",
-            arg!(),
-            "*>)*>){0,256}>"
-        )
-    };
-}
 /// A `(…)` with one level of nested parentheses.
 macro_rules! paren {
     () => {
@@ -72,19 +58,18 @@ macro_rules! params {
         r"\((?:[^;{}?()]|\{[^;{}?]*\}|\((?:[^;{}()]|\([^;{}()]*\))*\)){0,256}\)"
     };
 }
+/// One qualifier after a constructor's parameters: `noexcept(…)`, `const`,
+/// `volatile`.
+macro_rules! ctor_qual {
+    () => {
+        concat!("noexcept(?:", ws!(), "*", paren!(), ")?|const|volatile")
+    };
+}
 /// What may stand between a constructor's parameters and its `;` or
-/// `= default`: `noexcept(…)`, `const`, `volatile`.
+/// `= default`: `ctor_qual!`s.
 macro_rules! ctor_quals {
     () => {
-        concat!(
-            "(?:",
-            ws!(),
-            "*(?:noexcept(?:",
-            ws!(),
-            "*",
-            paren!(),
-            ")?|const|volatile))*"
-        )
+        concat!("(?:", ws!(), "*(?:", ctor_qual!(), "))*")
     };
 }
 /// The same before its body, its initializer list, `try` or `requires`, and
@@ -95,11 +80,9 @@ macro_rules! ctor_tail {
         concat!(
             "(?:",
             ws!(),
-            "*(?:noexcept(?:",
-            ws!(),
-            "*",
-            paren!(),
-            r")?|const|volatile|[A-Z][A-Z0-9_]*\b(?:",
+            "*(?:",
+            ctor_qual!(),
+            r"|[A-Z][A-Z0-9_]*\b(?:",
             ws!(),
             "*",
             paren!(),
@@ -144,6 +127,15 @@ macro_rules! class_tail {
             ws!(),
             "*)*"
         )
+    };
+}
+/// A word with a lowercase letter: after a `class_tail!`, one such word
+/// before the `{` or `:` is a macro too (`struct Foo lowermacro {`), with no
+/// arguments, so a function returning the class (`struct Foo make()`) has
+/// no class head.
+macro_rules! lower {
+    () => {
+        r"(?:[A-Z_][A-Z0-9_]*)?[a-z][A-Za-z0-9_]*\b"
     };
 }
 /// The name of a class after its keyword, in the first or second group:
@@ -319,7 +311,10 @@ const TYPES: &str = concat!(
     ws!(),
     "*",
     class_tail!(),
-    "[:{;<]",
+    "(?:",
+    lower!(),
+    ws!(),
+    "*[:{]|[:{;<])",
     r"|\btypedef\b[^;{}]*?(",
     id!(),
     ")",
@@ -351,23 +346,75 @@ const TYPES: &str = concat!(
 /// declarator list in a `TYPES` group, group 1.
 const DECLARATOR: &str = concat!(r"(?-u)(?:^|,)[ \t\r\n*&]*(", id!(), ")");
 
-/// anagnosis units/cpp_macros.py's `_CLASS_HEAD`: the class a `{` opens,
-/// group 1 or 2, from the text since the last `;`, `{` or `}`. The first
-/// class name followed only by template arguments, a `class_tail!`, a base
-/// clause or a directive up to the `{` (`template <class T> struct Foo<T*>` is Foo), so
-/// neither `void g(struct Foo* p)` nor `template <class T> T f()` opens a
-/// class body.
-const CLASS_HEAD: &str = concat!(
-    r"(?-u)\b(?:class|struct|union)",
-    class_name!(),
+/// anagnosis units/cpp_macros.py's `_CLASS_HEAD`: a class keyword and its
+/// name, group 1 or 2, where `class_head` starts reading a class head.
+const CLASS_HEAD: &str = concat!(r"(?-u)\b(?:class|struct|union)", class_name!(), ws!(), "*");
+
+/// anagnosis units/cpp_macros.py's `_HEAD_TAIL`: what may stand between the
+/// name, or its template arguments, and the bases of a class head.
+const HEAD_TAIL: &str = concat!(
+    "(?-u)",
     ws!(),
-    "*(?:",
-    head_targs!(),
-    ws!(),
-    "*)?",
+    "*",
     class_tail!(),
-    "(?:[:#][^;{}]*)?$",
+    "(?:",
+    lower!(),
+    ws!(),
+    "*)?"
 );
+
+/// At most this many bytes after a class name are read for its template
+/// arguments, tail and bases.
+const HEAD_SPAN: usize = 4096;
+
+/// The kind of each token of a base clause but a word or a directive (see
+/// `base_token`).
+const BASE_PUNCT: &[(&[u8], u8)] = &[
+    (b"::", b's'),
+    (b"...", b'.'),
+    (b" ", b' '),
+    (b"\t", b' '),
+    (b"\r", b' '),
+    (b"\n", b' '),
+    (b"\x0b", b' '),
+    (b"\x0c", b' '),
+    (b":", b':'),
+    (b",", b','),
+    (b"<", b'('),
+    (b"(", b'('),
+    (b"[", b'('),
+];
+
+/// The kind of a word of a base clause other than `b'w'`: `b'a'` an access
+/// word or `virtual` (one that may stand before the name of a base), `b't'`
+/// `template`.
+const WORD_KINDS: &[(&[u8], u8)] = &[
+    (b"public", b'a'),
+    (b"protected", b'a'),
+    (b"private", b'a'),
+    (b"virtual", b'a'),
+    (b"template", b't'),
+];
+
+/// The state of a base clause after a token (see `base_token`), from the
+/// state before it: `b' '` before the first `:`, `b':'` where a base starts,
+/// `b's'` where a word must follow a `::`, `b'n'` after a word or a group; a
+/// pair missing here ends the clause.
+const BASE_STEPS: &[(u8, u8, u8)] = &[
+    (b' ', b':', b':'),
+    (b'n', b':', b':'),
+    (b'n', b',', b':'),
+    (b':', b's', b's'),
+    (b'n', b's', b's'),
+    (b':', b'a', b':'),
+    (b':', b't', b'n'),
+    (b':', b'w', b'n'),
+    (b's', b'a', b'n'),
+    (b's', b't', b's'),
+    (b's', b'w', b'n'),
+    (b'n', b'(', b'n'),
+    (b'n', b'.', b'n'),
+];
 
 /// A name in group 3 that only qualifies a member: `UINT C::f const;`
 /// declares no function.
@@ -690,7 +737,13 @@ fn export_spelling(m: &[u8]) -> bool {
 ///   `requires` constraint after them and macros too (`KOKKOS_NOEXCEPT`,
 ///   `GUARDED_BY(m)`, see `ctor_tail!`): only where
 ///   `cpp_code::starts_declaration` and in the body of a class of that name
-///   (see `CLASS_HEAD`), so not `LOG Foo(x);` or `DECLARE Foo(int) CONST;`;
+///   (see `class_head`), so not `LOG Foo(x);`. No statement stands in a class
+///   body, so there a member named after the class with a body is its
+///   constructor whatever macros stand around it
+///   (`DECLARE Foo(int) CONST {}`); one ending in `;` is one only with nothing
+///   but those qualifiers after its parentheses, so not
+///   `DECLARE Foo(int) CONST;` or `DECLARE Foo(int) = 0;`, and none with a
+///   ref-qualifier or a trailing return type;
 /// - a constructor or destructor defined out of its class (`Foo<T>::Foo(`,
 ///   `Foo::~Foo(`);
 /// - a conversion operator (`operator Foo(`), not `operator new` or
@@ -811,17 +864,9 @@ impl<'c> Scopes<'c> {
 
     /// The name of the class whose body is innermost around `at`.
     fn enclosing(&mut self, at: usize) -> Option<&'c [u8]> {
-        static RE: OnceLock<regex::bytes::Regex> = OnceLock::new();
-        let re = RE.get_or_init(|| regex::bytes::Regex::new(CLASS_HEAD).expect("valid pattern"));
         for i in self.at..at {
             match self.code[i] {
-                b'{' => {
-                    let head = re.captures(&self.code[self.head..i]);
-                    self.open.push(
-                        head.and_then(|c| c.get(1).or_else(|| c.get(2)))
-                            .map(|g| g.as_bytes()),
-                    );
-                }
+                b'{' => self.open.push(class_head(&self.code[self.head..i])),
                 b'}' => {
                     self.open.pop();
                 }
@@ -832,6 +877,186 @@ impl<'c> Scopes<'c> {
         }
         self.at = self.at.max(at);
         self.open.last().copied().flatten()
+    }
+}
+
+/// The class a `{` opens, from `head`, the text since the last `;`, `{` or
+/// `}`: the name of the first `CLASS_HEAD` match not after `->` followed only
+/// by template arguments (see `group_end`), a `HEAD_TAIL` and base clauses
+/// (see `bases`) up to the `{`, within `HEAD_SPAN` bytes. So
+/// `template <class T> struct Foo<T*>` is Foo, and neither
+/// `void g(struct Foo* p)`, `template <class T> T f()`,
+/// `auto f() -> struct Foo` nor `struct Foo\n#define X\nvoid f()` opens a
+/// class body. A match within what an earlier one read is not tried, so each
+/// byte is read once.
+fn class_head(head: &[u8]) -> Option<&[u8]> {
+    static RES: OnceLock<(regex::bytes::Regex, regex::bytes::Regex)> = OnceLock::new();
+    let (name, tail) = RES.get_or_init(|| {
+        (
+            regex::bytes::Regex::new(CLASS_HEAD).expect("valid pattern"),
+            regex::bytes::Regex::new(HEAD_TAIL).expect("valid pattern"),
+        )
+    });
+    let mut at = 0;
+    while let Some(caps) = name.captures_at(head, at) {
+        let m = caps.get(0).expect("the match");
+        let end = head.len().min(m.end() + HEAD_SPAN);
+        let (mut ok, mut reached) = (true, m.end());
+        if head.get(reached) == Some(&b'<') {
+            (ok, reached) = group_end(head, reached, end);
+        }
+        if ok {
+            let tail_end = tail
+                .find_at(&head[..end], reached)
+                .map_or(reached, |t| t.end());
+            (ok, reached) = bases(head, tail_end, end);
+            if ok && end == head.len() && !after_arrow(head, m.start()) {
+                return caps.get(1).or_else(|| caps.get(2)).map(|g| g.as_bytes());
+            }
+        }
+        at = reached.max(m.end());
+    }
+    None
+}
+
+/// Whether `->` and blanks stand before `at`.
+fn after_arrow(code: &[u8], mut at: usize) -> bool {
+    while at > 0 && matches!(code[at - 1], b' ' | b'\t' | b'\r' | b'\n') {
+        at -= 1;
+    }
+    code[at.saturating_sub(2)..at] == *b"->"
+}
+
+/// Whether `code[at..end]` holds only blanks, directives and base clauses,
+/// and where the reading stopped. Each clause is a `:` or `,` (a head
+/// `#ifdef` splits has two `:`), then access words and `virtual`, then words
+/// joined by `::`, `template` after one, each taking bracketed groups (see
+/// `group_end`), then an optional `...`: `public MACRO(Bar)`,
+/// `decltype(x)::type`, `Bar<T>::template X<U>`. Never two names in a row, so
+/// `struct Foo : Bar x::f()` is no head.
+fn bases(code: &[u8], at: usize, end: usize) -> (bool, usize) {
+    let (mut state, mut i) = (b' ', at);
+    while i < end {
+        let (kind, after) = base_token(code, i, end);
+        if kind == b' ' {
+            i = after;
+            continue;
+        }
+        let Some(&(_, _, next)) = BASE_STEPS
+            .iter()
+            .find(|&&(from, k, _)| (from, k) == (state, kind))
+        else {
+            return (false, i);
+        };
+        state = next;
+        if kind != b'(' {
+            i = after;
+            continue;
+        }
+        let ok;
+        (ok, i) = group_end(code, i, end);
+        if !ok {
+            return (false, i);
+        }
+    }
+    (matches!(state, b' ' | b'n'), i)
+}
+
+/// The kind of the token of a base clause at `at` and its end: `b' '` a
+/// blank or a directive, `b's'` a `::`, `b':'` or `b','`, `b'('` the open of
+/// a group, `b'.'` a `...`, `b'a'` an access word or `virtual`, `b't'`
+/// `template`, `b'w'` another word, `b'?'` anything else.
+fn base_token(code: &[u8], at: usize, end: usize) -> (u8, usize) {
+    let rest = &code[at..end];
+    if let Some(&(token, kind)) = BASE_PUNCT.iter().find(|(t, _)| rest.starts_with(t)) {
+        return (kind, at + token.len());
+    }
+    if code[at] == b'#' {
+        return (b' ', directive_end(code, at, end));
+    }
+    let len = rest
+        .iter()
+        .position(|&c| !(c.is_ascii_alphanumeric() || c == b'_'))
+        .unwrap_or(rest.len());
+    match rest.first() {
+        Some(b) if b.is_ascii_alphabetic() || *b == b'_' => (word_kind(&rest[..len]), at + len),
+        _ => (b'?', at),
+    }
+}
+
+/// The kind of a word in a base clause (see `base_token`).
+fn word_kind(word: &[u8]) -> u8 {
+    WORD_KINDS
+        .iter()
+        .find(|(w, _)| *w == word)
+        .map_or(b'w', |&(_, kind)| kind)
+}
+
+/// Past the line break that ends the directive at `at`, or `end`: a `\`
+/// before a break continues it.
+fn directive_end(code: &[u8], mut at: usize, end: usize) -> usize {
+    while let Some(off) = code[at..end].iter().position(|&b| b == b'\n') {
+        let brk = at + off;
+        let back = if brk > at && code[brk - 1] == b'\r' {
+            brk - 1
+        } else {
+            brk
+        };
+        if back <= at || code[back - 1] != b'\\' {
+            return brk + 1;
+        }
+        at = brk + 1;
+    }
+    end
+}
+
+/// Whether a bracketed group `(…)`, `[…]` or `<…>` opening at `at` closes
+/// before `end`, and past its close or where the reading stopped. In
+/// parentheses and brackets `<` and `>` are no brackets (`Bar<(a > b)>`); in
+/// angles `<<` is a shift and the `>` of `->` no close (`Bar<1<<2>`,
+/// `Bar<x->y>`). Not ok at a close that does not match its open.
+fn group_end(code: &[u8], at: usize, end: usize) -> (bool, usize) {
+    let mut closes: Vec<u8> = vec![];
+    let mut i = at;
+    while i < end {
+        let top = closes.last().copied();
+        if top == Some(b'>') && code[i..end].starts_with(b"<<") {
+            i += 2;
+            continue;
+        }
+        if let Some(close) = opens(code[i], top) {
+            closes.push(close);
+        } else if is_close(code, i, top) {
+            if closes.pop() != Some(code[i]) {
+                return (false, i);
+            }
+            if closes.is_empty() {
+                return (true, i + 1);
+            }
+        }
+        i += 1;
+    }
+    (false, i)
+}
+
+/// The close of the group `b` opens, in a group whose innermost open waits
+/// for `top`: a `<` opens one only in angles or as the first open.
+fn opens(b: u8, top: Option<u8>) -> Option<u8> {
+    match b {
+        b'(' => Some(b')'),
+        b'[' => Some(b']'),
+        b'<' if top.is_none() || top == Some(b'>') => Some(b'>'),
+        _ => None,
+    }
+}
+
+/// Whether the byte at `at` closes a group, in one whose innermost open waits
+/// for `top`: a `>` only in angles and not after a `-`.
+fn is_close(code: &[u8], at: usize, top: Option<u8>) -> bool {
+    match code[at] {
+        b')' | b']' => true,
+        b'>' => top == Some(b'>') && code[at - 1] != b'-',
+        _ => false,
     }
 }
 
@@ -928,6 +1153,11 @@ mod tests {
             fixture["class_head"].as_str(),
             "the class head pattern differs from the fixture's"
         );
+        assert_eq!(
+            HEAD_TAIL.strip_prefix("(?-u)"),
+            fixture["head_tail"].as_str(),
+            "the head tail pattern differs from the fixture's"
+        );
         let cases = fixture["cases"].as_array().expect("cases");
         assert!(cases.len() > 1000, "{} cases", cases.len());
         let blanked = cases.iter().filter(|c| !c["blanked"].is_null()).count();
@@ -940,7 +1170,7 @@ mod tests {
 
     #[test]
     fn every_pattern_compiles_within_the_size_limit() {
-        for pattern in [CPP_MACRO, TYPES, DECLARATOR, CLASS_HEAD] {
+        for pattern in [CPP_MACRO, TYPES, DECLARATOR, CLASS_HEAD, HEAD_TAIL] {
             regex::bytes::Regex::new(pattern).expect("compiles within the default size limit");
         }
     }

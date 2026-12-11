@@ -27,7 +27,7 @@ FIXTURE = Path(__file__).with_suffix(".json")
 def patterns() -> dict[str, str]:
     if not MODULE.exists():
         stored = json.loads(FIXTURE.read_text(encoding="utf-8"))
-        return {k: stored[k] for k in ("pattern", "types", "declarator", "class_head")}
+        return {k: stored[k] for k in ("pattern", "types", "declarator", "class_head", "head_tail")}
     spec = importlib.util.spec_from_file_location("cpp_macros", MODULE)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -36,6 +36,7 @@ def patterns() -> dict[str, str]:
         "types": module._TYPES.pattern.decode(),
         "declarator": module._DECLARATOR.pattern.decode(),
         "class_head": module._CLASS_HEAD.pattern.decode(),
+        "head_tail": module._HEAD_TAIL.pattern.decode(),
     }
 
 
@@ -201,6 +202,42 @@ CASES = [
     "struct Foo {};\nstruct Foo* make() { LOG Foo(x); }",
     "struct Foo {};\nstruct Foo x = { LOG Foo(x); }",
     "struct Foo : Bar<int> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    # a class head ends at its bases: a directive or a `:` past them leaves no class body, and no
+    # class named after `->` has one
+    "struct Foo\n#define X 1\nvoid f() { LOG Foo(x); }",
+    "struct Foo : Bar\n#define X 1\nvoid f() { LOG Foo(x); }",
+    "struct Foo : Bar x::f() { LOG Foo(x); }",
+    "struct Foo;\nauto f() -> struct Foo { LOG Foo(x); }",
+    "struct Foo;\nauto f()->struct Foo { LOG Foo(x); }",
+    "struct Foo : public A, private ::ns::B<C<D>>, virtual protected E<T>::F...\n#if X \\\n  && Y\n, public G\n#endif\n{ «KOKKOS_FUNCTION» Foo() {} };",
+    # a base is any name, macro call or `decltype(...)` with balanced brackets in it
+    "struct Foo : public MACRO(Bar) {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "template <class T, class U> struct Foo : Bar<T>::template X<U> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : decltype(auto) {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : decltype(x)::type {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : Bar<1<<2> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : Bar<(f(1))> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : Bar<f(g(1))> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "template <class T> struct Foo : std::enable_if_t<(sizeof(T) > 4)> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "template <class T> struct Foo<T, std::enable_if_t<(sizeof(T) > 4)>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : std::is_same<decltype(f(x)),int> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : Bar<a[2]>, Baz<(a > b)> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : Bar<x->y> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    # not two names in a row, a close without its open, a base left open or no base after a `:`
+    "struct Foo : Bar<T> f() { LOG Foo(x); }",
+    "struct Foo : Bar) { LOG Foo(x); }",
+    "struct Foo : Bar<(T> { LOG Foo(x); }",
+    "struct Foo : Bar<T { LOG Foo(x); }",
+    "struct Foo : { LOG Foo(x); }",
+    "struct Foo : public { LOG Foo(x); }",
+    "struct Foo : Bar * { LOG Foo(x); }",
+    # a directive runs to its line break or the `{`
+    "struct Foo : public B\n#if X\n{ «KOKKOS_FUNCTION» Foo() {} };",
+    "struct Foo : public B\r\n#if X\r\n{ «KOKKOS_FUNCTION» Foo() {} };",
+    "struct Foo\n#define LBRACE {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : B\n#if X \\\n{\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo\n#ifdef X\n  : public A\n#else\n  : public B\n#endif\n{ «KOKKOS_FUNCTION» Foo() {} };",
+    "template <class T>\nstruct Foo final : public std::vector<T>\n{\n  «KOKKOS_FUNCTION» Foo() {}\n};",
     # attributes before a class name, and a class named like a macro and final
     "struct alignas(16) Foo {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
     "struct alignas(alignof(T)) Foo {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
@@ -218,15 +255,32 @@ CASES = [
     "struct NODE __attribute__((packed)) { int x; };\nNODE list_t p;",
     # known limitation: of two all-caps words after `struct` the first reads as an export macro
     "struct NODE FINAL { int x; };\n«NODE» list_t p;",
-    # template arguments of a class head nest three levels deep
+    # template arguments of a class head and its bases nest to any depth
     "template <class T> struct Foo<A<B<T>>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
     "template <class T> struct Foo<std::vector<std::pair<int,T>>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
-    # known limitation: not four or more, nor a lowercase macro after the name
-    "template <class T> struct Foo<A<B<C<T>>>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
-    "template <class T> struct Foo<A<B<C<D<T>>>>> {\n  KOKKOS_FUNCTION Foo() {}\n};",
-    "struct Foo lowermacro {\n  KOKKOS_FUNCTION Foo() {}\n};",
+    "template <class T> struct Foo<A<B<C<T>>>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "template <class T> struct Foo<A<B<C<D<T>>>>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "template <class T> struct Foo<A<B<C<D<E<F<G<T>>>>>>>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : A<B<C<D<E<F<G<int>>>>>>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "template <class T> struct Foo<A<B<C<D<E<F<G<H<I<T>>>>>>>>>> {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    # one lowercase word, last after the name and before a `{` or `:`, is a macro too, and takes no
+    # parentheses
+    "struct Foo lowermacro {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo FOO_ALIGN(8) final lowermacro : public B {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo lowermacro FOO_ALIGN(8) {\n  KOKKOS_FUNCTION Foo() {}\n};",
+    "struct Foo a b {\n  KOKKOS_FUNCTION Foo() {}\n};",
+    "struct Foo;\nstruct Foo make() { LOG Foo(x); }",
+    "struct Foo;\nstruct Foo make(int a) const { LOG Foo(x); }",
+    "struct My_T x;\n«My_T» list_t p;",
+    "struct My_T x {};\nMy_T list_t p;",
+    "struct My_T x : B {};\nMy_T list_t p;",
+    # intended: so a variable with a brace initializer reads as a class body; it holds no
+    # constructor to blank
+    "struct Foo x {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
     # a run of capitals that is no macro list ends the match without trying its splits
-    "struct Foo " + "A" * 200 + " x {\n  KOKKOS_FUNCTION Foo() {}\n};",
+    "struct Foo " + "A" * 200 + " x {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo " + "A" * 200 + " x y {\n  KOKKOS_FUNCTION Foo() {}\n};",
+    "struct Foo " + "A" * 200 + " x() {\n  KOKKOS_FUNCTION Foo() {}\n};",
     "struct Foo " + "A" * 200 + " x;\nFoo list_t p;",
     "struct FOO final { int x; };\nFOO list_t p;",
     # what may follow a plain constructor's parameters
@@ -248,13 +302,19 @@ CASES = [
     "struct Foo {\n  DECLARE Foo(int) CONST;\n};",
     # known limitation: so a declaration with a macro there is not blanked
     "struct Foo {\n  KOKKOS_FUNCTION Foo(int n) KOKKOS_NOEXCEPT;\n};",
-    # no constructor takes a ref-qualifier or a trailing return type
+    # a ref-qualifier or a trailing return type is ill-formed on a constructor: what has one is none
     "struct Foo {\n  KOKKOS_FUNCTION Foo() & {}\n};",
     "struct Foo {\n  KOKKOS_FUNCTION Foo() -> Foo {}\n};",
     "struct Foo {\n  KOKKOS_FUNCTION Foo(int) & {}\n};",
+    "struct Foo {\n  KOKKOS_FUNCTION Foo(int) && noexcept {}\n};",
     "struct Foo {\n  KOKKOS_FUNCTION Foo(int) -> int {}\n};",
-    # known limitation: a statement macro before a `{` reads as a constructor's
+    "struct Foo {\n  KOKKOS_FUNCTION Foo(int n) -> Foo : a(n) {}\n};",
+    "struct Foo {\n  DECLARE Foo(int) -> A {}\n};",
+    # intended: a statement cannot stand in a class body, so a member of the class's name with a
+    # body is its constructor whatever macros stand around it; without a body (`;`) a macro after
+    # the parentheses keeps it from being one, and `= 0;` is no constructor's
     "struct Foo {\n  «DECLARE» Foo(int) CONST {}\n};",
+    "struct Foo {\n  DECLARE Foo(int) = 0;\n};",
     "struct Foo { KOKKOS Foo(int a) " + "A" * 200 + " x; };",
     # a function-try-block before an initializer list
     "struct Foo {\n  «KOKKOS_FUNCTION» Foo(int a) try : a(1) {} catch (...) {}\n};",
