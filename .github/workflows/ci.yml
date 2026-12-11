@@ -58,12 +58,13 @@ jobs:
       # feature's server dependencies
       - run: cargo test --locked --no-default-features
       # Lean is opt-in (it compiles a 49 MB vendored parser); one OS keeps the
-      # feature from rotting
+      # feature from rotting. Each step's `--test hunch` checks the shipped
+      # hunch model still fits with that step's grammar compiled in.
       - if: matrix.os == 'ubuntu-latest'
-        run: cargo test --locked --features lean --test lean
+        run: cargo test --locked --features lean --test lean --test hunch
       # OpenFOAM dictionaries are opt-in too
       - if: matrix.os == 'ubuntu-latest'
-        run: cargo test --locked --features foam --lib --test foam
+        run: cargo test --locked --features foam --lib --test foam --test hunch
 
   msrv:
     runs-on: ubuntu-latest

@@ -1223,6 +1223,12 @@ fn for_path_plain(path: &str) -> Option<&'static LangSpec> {
     SPECS.iter().find(|s| s.name == name)
 }
 
+/// The languages registered only under a cargo feature (`foam`, `lean`),
+/// whether compiled in or not: hunch gives them no `lang_*` slot, so its
+/// schema is the same in every feature set. tests/hunch.rs fails when a
+/// feature-gated grammar is missing here or an entry is not feature-gated.
+pub const OPTIONAL: &[&str] = &["lean", "foam"];
+
 /// Every registered language, in registry order — the docs generator's view
 /// of this table (see `languages()` in the crate root).
 pub fn all() -> &'static [LangSpec] {
