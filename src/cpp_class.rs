@@ -1,7 +1,8 @@
 //! C++ qualified names: the scope an out-of-class `a::Foo::f` names, read
 //! past a macro tree-sitter took for its return type, and the classes a file
-//! defines, which tell a member `Foo::f` (closed to other files) from a
-//! namespace's function (open to them).
+//! defines (the names a `typedef` gives one included), which tell a member
+//! `Foo::f` (closed to other files) from a namespace's function (open to
+//! them).
 
 use crate::extract::tidy_ident;
 use crate::lang;
@@ -22,13 +23,15 @@ pub(crate) fn class_names(root: Node, src: &[u8]) -> HashSet<String> {
         }
     };
     while let Some((n, path)) = todo.pop() {
-        if let Some(alias) = typedef_alias(n, src) {
-            out.insert(join(&path, alias));
-        }
-        let name = scope_name(n, src);
-        let class = n.kind() != "namespace_definition"
-            && name.is_some()
-            && n.child_by_field_name("body").is_some();
+        out.extend(typedef_aliases(n, src).into_iter().map(|a| join(&path, a)));
+        let (name, class) = match n.kind() {
+            "namespace_definition" => (
+                n.child_by_field_name("name").and_then(|m| text(m, src)),
+                false,
+            ),
+            k if is_specifier(k) => (class_name(n, src), n.child_by_field_name("body").is_some()),
+            _ => (None, false),
+        };
         let inner = match name {
             Some(name) => join(&path, name),
             None => path,
@@ -54,33 +57,32 @@ fn is_specifier(kind: &str) -> bool {
     )
 }
 
-/// `T` in `typedef struct [S] { … } T;`.
-fn typedef_alias(n: Node, src: &[u8]) -> Option<String> {
-    if n.kind() != "type_definition" {
-        return None;
+/// `A` and `B` in `typedef struct [S] { … } A, *AP, B;`: every name the
+/// typedef gives the struct itself, not a pointer to it.
+fn typedef_aliases(n: Node, src: &[u8]) -> Vec<String> {
+    let defines = n.kind() == "type_definition"
+        && n.child_by_field_name("type")
+            .is_some_and(|t| is_specifier(t.kind()) && t.child_by_field_name("body").is_some());
+    if !defines {
+        return vec![];
     }
-    n.child_by_field_name("type")
-        .filter(|t| is_specifier(t.kind()) && t.child_by_field_name("body").is_some())?;
-    n.child_by_field_name("declarator")
+    let mut cur = n.walk();
+    n.children_by_field_name("declarator", &mut cur)
         .filter(|d| d.kind() == "type_identifier")
-        .and_then(|d| text(d, src))
+        .filter_map(|d| text(d, src))
+        .collect()
 }
 
-/// The name a c/c++ namespace, class, struct or union `n` is known by. An
-/// unnamed `typedef struct { … } T` is `T`.
-fn scope_name(n: Node, src: &[u8]) -> Option<String> {
-    match n.kind() {
-        "namespace_definition" => n.child_by_field_name("name").and_then(|m| text(m, src)),
-        k if is_specifier(k) => n
-            .child_by_field_name("name")
-            .and_then(|m| text(m, src))
-            .or_else(|| {
-                let p = n.parent()?;
-                p.child_by_field_name("type").filter(|t| *t == n)?;
-                typedef_alias(p, src)
-            }),
-        _ => None,
-    }
+/// The name a c/c++ class, struct or union is known by. An unnamed
+/// `typedef struct { … } *P, T, U` is `T`, its first alias.
+fn class_name(n: Node, src: &[u8]) -> Option<String> {
+    n.child_by_field_name("name")
+        .and_then(|m| text(m, src))
+        .or_else(|| {
+            let p = n.parent()?;
+            p.child_by_field_name("type").filter(|t| *t == n)?;
+            typedef_aliases(p, src).into_iter().next()
+        })
 }
 
 /// What a c++ declarator holds past the return type tree-sitter folded into

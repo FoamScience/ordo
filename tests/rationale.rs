@@ -1406,6 +1406,14 @@ fn a_qualified_def_keeps_its_class_in_every_phrase() {
         ),
         vec!["adds f, A::f"]
     );
+    // a member `B::f` beside them hides neither
+    assert_eq!(
+        rat(
+            "int a;\n",
+            "int a;\nint f()\n{\n    return 1;\n}\nint A::f()\n{\n    return 2;\n}\nint B::f = 3;\n"
+        ),
+        vec!["adds f, A::f, B::f; adds f (2 uses)"]
+    );
 }
 
 #[test]
