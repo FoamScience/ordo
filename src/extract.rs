@@ -1,6 +1,7 @@
 //! Line-hunks (via `similar`) + per-hunk semantic extraction: category,
 //! enclosing definition, defines/uses. Parses the *new* content once with
 //! tree-sitter, exactly as gitplay's `order.lua` does.
+use crate::cpp_class::{self, past_return_type, qualified_scope, qualifier_of};
 use crate::lang::{self, LangSpec};
 use crate::model::{Category, ContainerKind, Finding, Symbol};
 use crate::readability::{self, DefDelta, Measured, Metrics};
@@ -112,6 +113,9 @@ pub struct HunkSem {
     /// namespace (`int Foam::f()` at file scope): other files reach them by
     /// their bare name, as they reach a file-scope def; (name, scope)
     pub open_defs: Vec<(String, String)>,
+    /// defs among `symbols` spelled with a qualifier (`Foam::kt::S::nu`): the
+    /// name the rationale shows for each, its last segment kept (`S::nu`)
+    pub qualified_names: Vec<(String, String)>,
     /// the hunk is a pure-import hunk whose statements all existed in the old
     /// file: the import moved rather than arriving or changing
     pub import_moved: bool,
@@ -208,6 +212,7 @@ impl HunkSem {
             symbols: vec![],
             local_defs: vec![],
             open_defs: vec![],
+            qualified_names: vec![],
             import_moved: false,
             import_reordered: false,
             reexport: false,
@@ -891,6 +896,9 @@ struct Collected {
     /// (row, name, scope) for a scoped def other files still reach (see
     /// `HunkSem::open_defs`)
     open_decls: Vec<(usize, String, String)>,
+    /// (row, name, shown name) for a qualified def (see
+    /// `HunkSem::qualified_names`)
+    qualified_decls: Vec<(usize, String, String)>,
     /// (start_row, end_row, name) per import name, spanning its whole
     /// statement: what a hunk anywhere in the statement can still report
     import_decls: Vec<(usize, usize, String)>,
@@ -1257,13 +1265,8 @@ impl Parsed<'_> {
                 .filter(|(row, _, _, _)| r0 <= *row && *row <= r1)
                 .map(|(_, name, s, e)| (name.clone(), *s, *e))
                 .collect(),
-            open_defs: self
-                .c
-                .open_decls
-                .iter()
-                .filter(|(row, _, _)| r0 <= *row && *row <= r1)
-                .map(|(_, name, scope)| (name.clone(), scope.clone()))
-                .collect(),
+            open_defs: pairs_in(&self.c.open_decls, r0, r1),
+            qualified_names: pairs_in(&self.c.qualified_decls, r0, r1),
             import_moved: false,
             import_reordered: false,
             reexport: (r0..=r1).any(|r| self.c.reexport_rows.contains(&r)),
@@ -2732,6 +2735,14 @@ impl Collected {
     }
 }
 
+/// The (name, value) pairs of `rows` recorded on rows `r0..=r1`.
+fn pairs_in(rows: &[(usize, String, String)], r0: usize, r1: usize) -> Vec<(String, String)> {
+    rows.iter()
+        .filter(|(row, _, _)| (r0..=r1).contains(row))
+        .map(|(_, a, b)| (a.clone(), b.clone()))
+        .collect()
+}
+
 /// A definition's (header, body, body lines): the header is everything before
 /// the body (the signature); the body text drives rename/relocation matching.
 /// Both fall back to the whole node when it does not split.
@@ -3409,6 +3420,8 @@ impl<'a> Walker<'a> {
             && !q.class
             && !q.segs.is_empty()
             && !self.defines_class(node, &q.segs.join("::"));
+        let shown = q.shown(own).map(|n| (sr, own.to_string(), n));
+        self.c.qualified_decls.extend(shown);
         let ctor = is_constructor(node, self.spec);
         q.place(own, ctor, scope, self.classes(node));
         if open {
@@ -3437,7 +3450,7 @@ impl<'a> Walker<'a> {
             while let Some(p) = root.parent() {
                 root = p;
             }
-            class_names(root, src)
+            cpp_class::class_names(root, src)
         })
     }
 
@@ -3555,6 +3568,13 @@ impl<'a> Walker<'a> {
         for (id, name) in bound_names(node, self.src, self.spec) {
             if self.stack.is_empty() && !lang::splits_declarations(self.spec) {
                 self.c.top_binds.insert(name.clone());
+            }
+            if let Some(class) = qualifier_of(id, self.src) {
+                self.c.qualified_decls.push((
+                    id.start_position().row,
+                    name.clone(),
+                    format!("{class}::{name}"),
+                ));
             }
             self.c.local_binds.push((id.start_position().row, name));
             self.c.bind_ids.insert(id.id());
@@ -4089,13 +4109,15 @@ fn declarator_ident(node: Node) -> Option<Node> {
 /// kind, or a c++ function defined in a class body (a template's included),
 /// or one without a return type (`A::A()`). `void ns::ns()` is neither.
 /// A macro before an out-of-class `A::A` reads as a return type, so that one
-/// does not count.
+/// does not count. A template or `#if` around it changes none of that.
 fn is_constructor(node: Node, spec: &LangSpec) -> bool {
     match spec.name {
         "java" => node.kind() == "constructor_declaration",
         "cpp" => {
             let mut p = node.parent();
-            while let Some(t) = p.filter(|t| t.kind() == "template_declaration") {
+            while let Some(t) =
+                p.filter(|t| t.kind() == "template_declaration" || t.kind().starts_with("preproc_"))
+            {
                 p = t.parent();
             }
             node.kind() == "function_definition"
@@ -4104,52 +4126,6 @@ fn is_constructor(node: Node, spec: &LangSpec) -> bool {
         }
         _ => false,
     }
-}
-
-/// What a c++ declarator holds past the return type tree-sitter folded into
-/// it. `MACRO std::uint64_t f(…)` takes the macro for the return type and
-/// reads `std::uint64_t f` as one qualified name; tree-sitter-cpp 0.23
-/// recovers in one of three shapes, each pinned in tests/symbols.rs:
-/// an invented `::` (`uint64_t f`), an ERROR holding the first class segment
-/// (`uint64_t Foo::f`), or that ERROR inside a template type
-/// (`uint64_t G<T>::f`). There is no structural route around the recovery:
-/// with the macro taken as the type, the declarator is the only place the
-/// return type can sit.
-struct PastReturn<'t> {
-    /// the first class segment, when an ERROR holds it
-    lead: Option<(Node<'t>, bool)>,
-    /// the declarator after the return type: `f`, or `Bar::f`
-    rest: Node<'t>,
-}
-
-fn error_ident(n: Node) -> Option<Node> {
-    let mut cur = n.walk();
-    let err = n.children(&mut cur).find(|c| c.kind() == "ERROR")?;
-    err.named_child(0).filter(|i| lang::is_ident(i.kind()))
-}
-
-fn past_return_type(node: Node<'_>) -> Option<PastReturn<'_>> {
-    let mut at = node;
-    let mut past = None;
-    while at.kind() == "qualified_identifier" {
-        let name = at.child_by_field_name("name")?;
-        let scope = at.child_by_field_name("scope")?;
-        let mut cur = at.walk();
-        let invented = at
-            .children(&mut cur)
-            .any(|c| c.kind() == "::" && c.is_missing());
-        let lead = error_ident(at).map(|e| (e, false)).or_else(|| {
-            (scope.kind() == "template_type")
-                .then(|| error_ident(scope))
-                .flatten()
-                .map(|e| (e, true))
-        });
-        if invented || lead.is_some() {
-            past = Some(PastReturn { lead, rest: name });
-        }
-        at = name;
-    }
-    past
 }
 
 /// What opening a def's body did to the scope stack, undone on the way out.
@@ -4210,140 +4186,6 @@ fn open_body(
         stack.push(own);
     }
     Opened::Pushed(stack.len() - before)
-}
-
-/// The scope an out-of-class c++ definition names: every qualifier segment
-/// (`a::b::Foo::f` gives `a`, `b`, `Foo`), joined like enclosing scopes
-/// whether a segment is a class or a namespace.
-#[derive(Default)]
-struct Qualifier {
-    segs: Vec<String>,
-    /// the last segment is surely a class: `X<T>::f`, `X<T>::B::f`, or
-    /// `X::X` / `X::~X`
-    class: bool,
-    /// spelled from the global namespace (`::a::f`): no enclosing scope
-    global: bool,
-    /// the first segment is a template, so a class (`Foo<T>::f`)
-    lead_template: bool,
-}
-
-impl Qualifier {
-    /// Appends the segments to the enclosing `scope`. `Foam::kt::S::nu`
-    /// inside `namespace Foam { namespace kt {` names Foam.kt.S: a qualifier
-    /// that starts at an enclosing scope restarts there, unless it starts
-    /// with a class (`Foo<T>::f`, `Foo::Foo()`, `Foo::~Foo()`), found before
-    /// a namespace `Foo`.
-    fn place(self, own: &str, ctor: bool, scope: &mut Vec<String>, classes: &HashSet<String>) {
-        let lead_class = self.lead_template
-            || ctor && self.segs.len() == 1 && self.segs[0] == own.trim_start_matches('~');
-        if self.global {
-            scope.clear();
-        } else if let Some(i) = self
-            .segs
-            .first()
-            .filter(|_| !lead_class)
-            .and_then(|f| restart_at(scope, f, classes))
-        {
-            scope.truncate(i);
-        }
-        scope.extend(self.segs);
-    }
-}
-
-/// Where c++ lookup finds a qualifier's first segment `seg` from inside
-/// `scope`: the innermost level holding a namespace or a file's class so
-/// named (`b` inside `namespace a::b { struct b` is a.b.b, not a.b).
-fn restart_at(scope: &[String], seg: &str, classes: &HashSet<String>) -> Option<usize> {
-    (0..=scope.len()).rev().find(|&i| {
-        let class = match i {
-            0 => seg.to_string(),
-            _ => format!("{}::{seg}", scope[..i].join("::")),
-        };
-        scope.get(i).is_some_and(|s| s == seg) || classes.contains(&class)
-    })
-}
-
-fn qualified_scope(node: Node, src: &[u8]) -> Qualifier {
-    qualified_parts(node, src).unwrap_or_default()
-}
-
-fn qualified_parts(node: Node, src: &[u8]) -> Option<Qualifier> {
-    let mut at = node.child_by_field_name("declarator")?;
-    while at.kind() != "qualified_identifier" {
-        at = match at.child_by_field_name("declarator") {
-            Some(d) => d,
-            None if at.kind() == "reference_declarator" => at.named_child(0)?,
-            None => return None,
-        };
-    }
-    // (segment, is a template, the name it qualifies)
-    let mut levels = vec![];
-    if let Some(past) = past_return_type(at) {
-        if let Some((lead, templated)) = past.lead {
-            levels.push((lead.utf8_text(src).ok()?.to_string(), templated, past.rest));
-        }
-        at = past.rest;
-    }
-    let mut global = false;
-    while at.kind() == "qualified_identifier" {
-        let name = at.child_by_field_name("name")?;
-        let Some(scope) = at.child_by_field_name("scope") else {
-            global = true;
-            at = name;
-            continue;
-        };
-        let text = scope.utf8_text(src).ok()?;
-        let bare = tidy_ident(text.split('<').next().unwrap_or(text).trim());
-        levels.push((bare, scope.kind() == "template_type", name));
-        at = name;
-    }
-    let own = levels
-        .last()
-        .and_then(|(_, _, name)| name.utf8_text(src).ok())
-        .map(|n| n.trim_start_matches('~'));
-    let class = levels.iter().any(|(_, templated, _)| *templated)
-        || levels
-            .last()
-            .is_some_and(|(b, _, _)| own == Some(b.as_str()));
-    Some(Qualifier {
-        lead_template: levels.first().is_some_and(|(_, templated, _)| *templated),
-        segs: levels.into_iter().map(|(b, _, _)| b).collect(),
-        class,
-        global,
-    })
-}
-
-/// The qualified names (`a::Outer::Inner`) of the c/c++ classes, structs and
-/// unions a file defines (with a body: `class A;` only declares one).
-fn class_names(root: Node, src: &[u8]) -> HashSet<String> {
-    let mut out = HashSet::new();
-    let mut todo = vec![(root, String::new())];
-    while let Some((n, path)) = todo.pop() {
-        let kind = n.kind();
-        let scoping = matches!(
-            kind,
-            "class_specifier" | "struct_specifier" | "union_specifier" | "namespace_definition"
-        );
-        let name = n
-            .child_by_field_name("name")
-            .filter(|_| scoping)
-            .and_then(|m| m.utf8_text(src).ok())
-            .map(|t| tidy_ident(t.split('<').next().unwrap_or(t).trim()));
-        let class = kind != "namespace_definition"
-            && name.is_some()
-            && n.child_by_field_name("body").is_some();
-        let inner = match name {
-            Some(name) if path.is_empty() => name,
-            Some(name) => format!("{path}::{name}"),
-            None => path,
-        };
-        if class {
-            out.insert(inner.clone());
-        }
-        let mut cur = n.walk();
-        todo.extend(n.named_children(&mut cur).map(|c| (c, inner.clone())));
-    }
-    out
 }
 
 fn lua_binding_idents(node: Node) -> Vec<Node> {
@@ -5433,7 +5275,7 @@ pub fn identifier_rows_of(
 /// `Foam::frictionalStressModels::\nJohnsonJacksonSchaeffer::nu` — and that
 /// newline would otherwise reach `defines`, `symbols`, `enclosing` and the
 /// rationale, which is contractually one line.
-fn tidy_ident(s: &str) -> String {
+pub(crate) fn tidy_ident(s: &str) -> String {
     if !s.chars().any(char::is_whitespace) {
         return s.to_string();
     }

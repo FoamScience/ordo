@@ -462,7 +462,7 @@ fn a_member_template_is_not_named_after_its_template_parameter() {
     );
     assert_eq!(hs.len(), 1, "{hs:?}");
     assert_eq!(hs[0].defines, vec!["NewCalculatedType"]);
-    assert_eq!(hs[0].rationale, "adds NewCalculatedType");
+    assert_eq!(hs[0].rationale, "adds FieldField::NewCalculatedType");
 }
 
 /// tasks-3uv.36: excalidraw ec070911 LibraryMenu.tsx added a whole

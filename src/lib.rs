@@ -21,6 +21,7 @@
 mod advisories;
 pub mod catalog;
 mod contract;
+mod cpp_class;
 mod cpp_macro;
 mod extract;
 pub mod hunch;

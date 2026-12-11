@@ -1375,8 +1375,37 @@ fn a_qualified_name_split_across_lines_is_joined() {
             "old": "namespace Foam { namespace kt { } }\n",
             "new": "namespace Foam { namespace kt {\nFoam::scalar Foam::kt::\nSchaeffer::nu\n(\n    int a\n) const\n{\n    return 1;\n}\n} }\n" }]
     }));
-    // the qualifier is the symbol's scope (tests/symbols.rs), not its name
-    assert_eq!(rats, vec!["adds nu"]);
+    // the qualifier is the symbol's scope (tests/symbols.rs), not its name;
+    // the rationale names its last segment, the class
+    assert_eq!(rats, vec!["adds Schaeffer::nu"]);
+}
+
+#[test]
+fn a_qualified_def_keeps_its_class_in_every_phrase() {
+    let rat = |old: &str, new: &str| {
+        rationales(serde_json::json!({
+            "changes": [{ "path": "a.C", "old": old, "new": new }]
+        }))
+    };
+    assert_eq!(
+        rat("int a;\nint A::x = 3;\n", "int a;\nint A::x = 5;\n"),
+        vec!["changes A::x: 3 → 5"]
+    );
+    assert_eq!(
+        rat(
+            "int a;\nint A::f(int a)\n{\n    return a;\n}\n",
+            "int a;\nint A::f(int a, int b = 0)\n{\n    return a;\n}\n"
+        ),
+        vec!["adds optional parameter b to A::f"]
+    );
+    // a free `f` and the member `A::f` are two names
+    assert_eq!(
+        rat(
+            "int a;\n",
+            "int a;\nint f()\n{\n    return 1;\n}\nint A::f()\n{\n    return 2;\n}\n"
+        ),
+        vec!["adds f, A::f"]
+    );
 }
 
 #[test]
@@ -1990,7 +2019,7 @@ fn a_prototype_turned_into_a_definition_gets_a_body() {
     let rats = rationales(serde_json::json!({
         "changes": [{ "path": "a.H", "old": old, "new": new }]
     }));
-    assert_eq!(rats, vec!["adds body to size"]);
+    assert_eq!(rats, vec!["adds body to S::size"]);
 }
 
 #[test]
@@ -2069,7 +2098,7 @@ fn a_constructor_is_not_what_a_use_of_its_class_name_means() {
     let rats = rationales(serde_json::json!({
         "changes": [{ "path": "Box.C", "old": old, "new": new }]
     }));
-    assert_eq!(rats, vec!["changes signature of check", "adds Box"]);
+    assert_eq!(rats, vec!["changes signature of check", "adds Box::Box"]);
 }
 
 /// Each `(path, old, new)` edit's one rationale.

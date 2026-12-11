@@ -494,6 +494,16 @@ fn a_class_the_file_does_not_define_leaves_its_members_open() {
         user,
     );
     assert!(nested.edges.is_empty(), "{:?}", nested.edges);
+    // an unnamed `typedef struct` is named by its typedef, a class behind an
+    // export macro by the name after the macro
+    for class in [
+        "typedef struct { int size() const; } Box;\n",
+        "class GEO_API Box { int size() const; };\n",
+        "struct GEO_API Box : public Shape { int size() const; };\n",
+    ] {
+        let defined = cpp(("Box.C", &format!("{class}{size}")), user);
+        assert!(defined.edges.is_empty(), "{class}: {:?}", defined.edges);
+    }
     let mixed = cpp(
         (
             "Box.C",
@@ -502,6 +512,46 @@ fn a_class_the_file_does_not_define_leaves_its_members_open() {
         user,
     );
     assert_eq!(edges_of(&mixed), vec!["def→use: size"]);
+}
+
+/// A typedef names a class it gives a body to, named or not; a function
+/// returning a struct names none.
+#[test]
+fn a_typedef_names_a_class_a_struct_returning_function_does_not() {
+    let user = ("user.C", "int f()\n{\n    return size();\n}\n");
+    let size = "int Box::size() const\n{\n    return 1;\n}\n";
+    let typedef = cpp(
+        (
+            "Box.C",
+            &format!("typedef struct S {{ int size() const; }} Box;\n{size}"),
+        ),
+        user,
+    );
+    assert!(typedef.edges.is_empty(), "{:?}", typedef.edges);
+    let function = cpp(
+        (
+            "Box.C",
+            &format!("struct stat Box() {{ struct stat s; return s; }}\n{size}"),
+        ),
+        user,
+    );
+    assert_eq!(edges_of(&function), vec!["def→use: size"]);
+}
+
+/// Known limitation: tree-sitter reads `class API Foo : public B, private C`
+/// as a declaration with no body, so `Foo` is no class of the file and its
+/// out-of-class members stay open.
+#[test]
+fn limitation_an_exported_class_with_two_bases_leaves_its_members_open() {
+    let user = ("user.C", "int f()\n{\n    return size();\n}\n");
+    let out = cpp(
+        (
+            "Box.C",
+            "class GEO_API Box : public A, private B { int size() const; };\nint Box::size() const\n{\n    return 1;\n}\n",
+        ),
+        user,
+    );
+    assert_eq!(edges_of(&out), vec!["def→use: size"]);
 }
 
 fn edges_of(out: &ordo_diff::model::Output) -> Vec<&str> {
