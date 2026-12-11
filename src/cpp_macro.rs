@@ -45,9 +45,127 @@ macro_rules! arg {
         r"(?:[^;{}<>()]|\([^;{}()]*\))"
     };
 }
+/// The same nested three levels deep, for a class head.
+macro_rules! head_targs {
+    () => {
+        concat!(
+            "<(?:",
+            arg!(),
+            "|<(?:",
+            arg!(),
+            "|<",
+            arg!(),
+            "*>)*>){0,256}>"
+        )
+    };
+}
+/// A `(…)` with one level of nested parentheses.
+macro_rules! paren {
+    () => {
+        r"\((?:[^;{}()]|\([^;{}()]*\)){0,256}\)"
+    };
+}
+/// Parameters: no `;`, braces only around a default value (`int a = {}`), a
+/// `?` only in a nested `(…)` (`int a = (b ? 1 : 2)`), two levels deep.
 macro_rules! params {
     () => {
-        r"\([^;{}?]{0,256}?\)"
+        r"\((?:[^;{}?()]|\{[^;{}?]*\}|\((?:[^;{}()]|\([^;{}()]*\))*\)){0,256}\)"
+    };
+}
+/// What may stand between a constructor's parameters and its `;` or
+/// `= default`: `noexcept(…)`, `const`, `volatile`.
+macro_rules! ctor_quals {
+    () => {
+        concat!(
+            "(?:",
+            ws!(),
+            "*(?:noexcept(?:",
+            ws!(),
+            "*",
+            paren!(),
+            ")?|const|volatile))*"
+        )
+    };
+}
+/// The same before its body, its initializer list, `try` or `requires`, and
+/// macros too (`KOKKOS_NOEXCEPT`, `GUARDED_BY(m)`); a macro ends at a word
+/// boundary, so a run of capitals is one, never split.
+macro_rules! ctor_tail {
+    () => {
+        concat!(
+            "(?:",
+            ws!(),
+            "*(?:noexcept(?:",
+            ws!(),
+            "*",
+            paren!(),
+            r")?|const|volatile|[A-Z][A-Z0-9_]*\b(?:",
+            ws!(),
+            "*",
+            paren!(),
+            ")?))*"
+        )
+    };
+}
+/// An attribute of a class: `[[…]]`, `alignas(…)`, `__attribute__((…))`,
+/// `__declspec(…)`.
+macro_rules! attr {
+    () => {
+        concat!(
+            r"(?:\[\[[^\[\];{}]{0,256}\]\]|alignas",
+            ws!(),
+            "*",
+            paren!(),
+            "|__attribute__",
+            ws!(),
+            r"*\(",
+            paren!(),
+            r"\)|__declspec",
+            ws!(),
+            "*",
+            paren!(),
+            ")"
+        )
+    };
+}
+/// What may follow a class name before its bases or body: `final`,
+/// attributes, all-caps macros with or without arguments (`FINAL`,
+/// `FOO_ALIGN(8)`).
+macro_rules! class_tail {
+    () => {
+        concat!(
+            r"(?:(?:final\b|",
+            attr!(),
+            r"|[A-Z][A-Z0-9_]*\b(?:",
+            ws!(),
+            "*",
+            paren!(),
+            ")?)",
+            ws!(),
+            "*)*"
+        )
+    };
+}
+/// The name of a class after its keyword, in the first or second group:
+/// attributes and one all-caps export macro may stand before it, and a name
+/// before `final` is the name (`struct FOO final`).
+macro_rules! class_name {
+    () => {
+        concat!(
+            ws!(),
+            "+(?:",
+            attr!(),
+            ws!(),
+            "*)*(?:(",
+            id!(),
+            ")",
+            ws!(),
+            r"+final\b|(?:[A-Z][A-Z0-9_]*",
+            ws!(),
+            "+)?(",
+            id!(),
+            "))"
+        )
     };
 }
 macro_rules! cv {
@@ -130,8 +248,9 @@ const CPP_MACRO: &str = concat!(
     ws!(),
     "*",
     params!(),
+    ctor_tail!(),
     ws!(),
-    "*(?:noexcept",
+    r"*(?:try\b",
     ws!(),
     "*)?:",
     ws!(),
@@ -155,14 +274,21 @@ const CPP_MACRO: &str = concat!(
     ws!(),
     "*",
     params!(),
+    "(?:",
+    ctor_quals!(),
     ws!(),
-    "*(?:noexcept",
-    ws!(),
-    r"*)?(?:\{|;|=",
+    "*(?:;|=",
     ws!(),
     "*(?:default|delete)",
     ws!(),
-    "*;)",
+    "*;)|",
+    ctor_tail!(),
+    ws!(),
+    r"*(?:\{|try",
+    ws!(),
+    r"*\{|requires\b",
+    ws!(),
+    "*[A-Za-z_(]))",
     "|(",
     id!(),
     ")(?:",
@@ -182,23 +308,18 @@ const CPP_MACRO: &str = concat!(
     r"*\()",
 );
 
-/// anagnosis units/cpp_macros.py's `_TYPES`: per match, in whichever group
-/// takes part, a name the file declares as a type. A class, struct, union or
-/// enum defined or declared (one all-caps export macro allowed before the
-/// name), the last name of a typedef without braces, the first name after a
-/// `}` (`typedef struct { … } *PVec;`), a `using` alias.
+/// anagnosis units/cpp_macros.py's `_TYPES`: per match, in whichever groups
+/// take part, names the file declares as types, each name `DECLARATOR` finds
+/// there. A class, struct, union or enum defined or declared, the last name of
+/// a typedef without braces, the names after a `}`
+/// (`typedef struct { … } V, *PV;`), a `using` alias.
 const TYPES: &str = concat!(
     r"(?-u)\b(?:class|struct|union|enum)",
+    class_name!(),
     ws!(),
-    "+(?:[A-Z][A-Z0-9_]*",
-    ws!(),
-    "+)?(",
-    id!(),
-    ")",
-    ws!(),
-    "*(?:final",
-    ws!(),
-    "*)?[:{;<]",
+    "*",
+    class_tail!(),
+    "[:{;<]",
     r"|\btypedef\b[^;{}]*?(",
     id!(),
     ")",
@@ -206,9 +327,15 @@ const TYPES: &str = concat!(
     r"*(?:\[[^;\]]*\]",
     ws!(),
     "*)*;",
-    r"|\}[ \t\r\n*&]*(",
+    r"|\}([ \t\r\n*&]*",
     id!(),
-    ")",
+    "(?:",
+    ws!(),
+    r"*(?:\[[^;\]]*\]",
+    ws!(),
+    r"*)*,[ \t\r\n*&]*",
+    id!(),
+    ")*)",
     ws!(),
     r"*[;,\[]",
     r"|\busing",
@@ -220,20 +347,26 @@ const TYPES: &str = concat!(
     "*=",
 );
 
+/// anagnosis units/cpp_macros.py's `_DECLARATOR`: each name of a
+/// declarator list in a `TYPES` group, group 1.
+const DECLARATOR: &str = concat!(r"(?-u)(?:^|,)[ \t\r\n*&]*(", id!(), ")");
+
 /// anagnosis units/cpp_macros.py's `_CLASS_HEAD`: the class a `{` opens,
-/// group 1, from the text since the last `;`, `{` or `}`. The last
-/// `class`/`struct`/`union` there (`template <class T> struct Foo<T*>` is
-/// Foo), one attribute and one all-caps export macro allowed before the name.
+/// group 1 or 2, from the text since the last `;`, `{` or `}`. The first
+/// class name followed only by template arguments, a `class_tail!`, a base
+/// clause or a directive up to the `{` (`template <class T> struct Foo<T*>` is Foo), so
+/// neither `void g(struct Foo* p)` nor `template <class T> T f()` opens a
+/// class body.
 const CLASS_HEAD: &str = concat!(
     r"(?-u)\b(?:class|struct|union)",
+    class_name!(),
     ws!(),
-    r"+(?:\[\[[^\[\];{}]{0,256}\]\]",
+    "*(?:",
+    head_targs!(),
     ws!(),
-    "*)?(?:[A-Z][A-Z0-9_]*",
-    ws!(),
-    "+)?(",
-    id!(),
-    ")",
+    "*)?",
+    class_tail!(),
+    "(?:[:#][^;{}]*)?$",
 );
 
 /// A name in group 3 that only qualifies a member: `UINT C::f const;`
@@ -552,9 +685,12 @@ fn export_spelling(m: &[u8]) -> bool {
 ///   spelled like a macro (`LRESULT CALLBACK f()`), starts with `__`, or the
 ///   type or the name is a `keyword` (`DWORD const n`, `DWORD far *p`);
 /// - a constructor with an initializer list (`Foo(int n) : a(n)`), or a plain
-///   one with a body, a `;` or `= default`/`= delete` after its parameters:
-///   only where `cpp_code::starts_declaration` and in the body of a class of
-///   that name, so not `LOG Foo(x);`;
+///   one with a `;` or `= default`/`= delete` after its parameters and
+///   `noexcept(…)`, `const` or `volatile`, or with a body, `try` or a
+///   `requires` constraint after them and macros too (`KOKKOS_NOEXCEPT`,
+///   `GUARDED_BY(m)`, see `ctor_tail!`): only where
+///   `cpp_code::starts_declaration` and in the body of a class of that name
+///   (see `CLASS_HEAD`), so not `LOG Foo(x);` or `DECLARE Foo(int) CONST;`;
 /// - a constructor or destructor defined out of its class (`Foo<T>::Foo(`,
 ///   `Foo::~Foo(`);
 /// - a conversion operator (`operator Foo(`), not `operator new` or
@@ -680,9 +816,11 @@ impl<'c> Scopes<'c> {
         for i in self.at..at {
             match self.code[i] {
                 b'{' => {
-                    let head = re.captures_iter(&self.code[self.head..i]).last();
-                    self.open
-                        .push(head.and_then(|c| c.get(1)).map(|g| g.as_bytes()));
+                    let head = re.captures(&self.code[self.head..i]);
+                    self.open.push(
+                        head.and_then(|c| c.get(1).or_else(|| c.get(2)))
+                            .map(|g| g.as_bytes()),
+                    );
                 }
                 b'}' => {
                     self.open.pop();
@@ -718,12 +856,21 @@ fn all_caps(m: &[u8]) -> bool {
         .all(|&b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
 }
 
-/// The names `code` declares as types: every `TYPES` match's group.
+/// The names `code` declares as types: every `DECLARATOR` name in the
+/// groups of every `TYPES` match.
 fn declared_types(code: &[u8]) -> HashSet<&[u8]> {
-    static RE: OnceLock<regex::bytes::Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| regex::bytes::Regex::new(TYPES).expect("valid pattern"));
-    re.captures_iter(code)
-        .filter_map(|c| c.iter().skip(1).flatten().next())
+    static RES: OnceLock<(regex::bytes::Regex, regex::bytes::Regex)> = OnceLock::new();
+    let (types, declarator) = RES.get_or_init(|| {
+        (
+            regex::bytes::Regex::new(TYPES).expect("valid pattern"),
+            regex::bytes::Regex::new(DECLARATOR).expect("valid pattern"),
+        )
+    });
+    types
+        .captures_iter(code)
+        .flat_map(|c| c.iter().skip(1).flatten().collect::<Vec<_>>())
+        .flat_map(|g| declarator.captures_iter(g.as_bytes()))
+        .filter_map(|c| c.get(1))
         .map(|g| g.as_bytes())
         .collect()
 }
@@ -772,14 +919,29 @@ mod tests {
             "the types pattern differs from the fixture's"
         );
         assert_eq!(
+            DECLARATOR.strip_prefix("(?-u)"),
+            fixture["declarator"].as_str(),
+            "the declarator pattern differs from the fixture's"
+        );
+        assert_eq!(
             CLASS_HEAD.strip_prefix("(?-u)"),
             fixture["class_head"].as_str(),
             "the class head pattern differs from the fixture's"
         );
         let cases = fixture["cases"].as_array().expect("cases");
+        assert!(cases.len() > 1000, "{} cases", cases.len());
+        let blanked = cases.iter().filter(|c| !c["blanked"].is_null()).count();
+        assert!(blanked > 500, "{blanked} blanked");
         for case in cases {
             let src = case["source"].as_str().expect("source");
             assert_eq!(blank(src).as_deref(), case["blanked"].as_str(), "{src:?}");
+        }
+    }
+
+    #[test]
+    fn every_pattern_compiles_within_the_size_limit() {
+        for pattern in [CPP_MACRO, TYPES, DECLARATOR, CLASS_HEAD] {
+            regex::bytes::Regex::new(pattern).expect("compiles within the default size limit");
         }
     }
 
