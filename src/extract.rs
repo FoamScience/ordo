@@ -19,6 +19,23 @@ pub struct RawHunk {
     pub new_r1: usize,
 }
 
+/// A def or binding spelled with a qualifier, as a rationale shows it.
+#[derive(Clone)]
+pub struct QualifiedName {
+    pub name: String,
+    /// its last qualifier segment kept: `S::nu` for `Foam::kt::S::nu`
+    pub shown: String,
+    pub spelled: Spelled,
+}
+
+#[derive(Clone)]
+pub enum Spelled {
+    /// a def among `symbols`, in this scope
+    Def { scope: String },
+    /// a binding (`int A::x = 3;`), never among `symbols`
+    Binding,
+}
+
 pub struct HunkSem {
     pub category: Category,
     pub enclosing: Option<String>,
@@ -113,9 +130,8 @@ pub struct HunkSem {
     /// namespace (`int Foam::f()` at file scope): other files reach them by
     /// their bare name, as they reach a file-scope def; (name, scope)
     pub open_defs: Vec<(String, String)>,
-    /// defs among `symbols` spelled with a qualifier (`Foam::kt::S::nu`): the
-    /// name the rationale shows for each, its last segment kept (`S::nu`)
-    pub qualified_names: Vec<(String, String)>,
+    /// defs among `symbols` and bindings spelled with a qualifier
+    pub qualified_names: Vec<QualifiedName>,
     /// the hunk is a pure-import hunk whose statements all existed in the old
     /// file: the import moved rather than arriving or changing
     pub import_moved: bool,
@@ -896,9 +912,9 @@ struct Collected {
     /// (row, name, scope) for a scoped def other files still reach (see
     /// `HunkSem::open_defs`)
     open_decls: Vec<(usize, String, String)>,
-    /// (row, name, shown name) for a qualified def (see
-    /// `HunkSem::qualified_names`)
-    qualified_decls: Vec<(usize, String, String)>,
+    /// (row, name, shown name, a def's scope) for a qualified def or binding
+    /// (see `HunkSem::qualified_names`)
+    qualified_decls: Vec<(usize, QualifiedName)>,
     /// (start_row, end_row, name) per import name, spanning its whole
     /// statement: what a hunk anywhere in the statement can still report
     import_decls: Vec<(usize, usize, String)>,
@@ -1266,7 +1282,13 @@ impl Parsed<'_> {
                 .map(|(_, name, s, e)| (name.clone(), *s, *e))
                 .collect(),
             open_defs: pairs_in(&self.c.open_decls, r0, r1),
-            qualified_names: pairs_in(&self.c.qualified_decls, r0, r1),
+            qualified_names: self
+                .c
+                .qualified_decls
+                .iter()
+                .filter(|(row, _)| (r0..=r1).contains(row))
+                .map(|(_, q)| q.clone())
+                .collect(),
             import_moved: false,
             import_reordered: false,
             reexport: (r0..=r1).any(|r| self.c.reexport_rows.contains(&r)),
@@ -3420,10 +3442,20 @@ impl<'a> Walker<'a> {
             && !q.class
             && !q.segs.is_empty()
             && !self.defines_class(node, &q.segs.join("::"));
-        let shown = q.shown(own).map(|n| (sr, own.to_string(), n));
-        self.c.qualified_decls.extend(shown);
+        let shown = q.shown(own);
         let ctor = is_constructor(node, self.spec);
         q.place(own, ctor, scope, self.classes(node));
+        if let Some(shown) = shown {
+            let scope = lang::scope_join(self.spec, scope);
+            self.c.qualified_decls.push((
+                sr,
+                QualifiedName {
+                    name: own.to_string(),
+                    shown,
+                    spelled: Spelled::Def { scope },
+                },
+            ));
+        }
         if open {
             let joined = lang::scope_join(self.spec, scope);
             self.c.open_decls.push((sr, own.to_string(), joined));
@@ -3572,8 +3604,11 @@ impl<'a> Walker<'a> {
             if let Some(class) = qualifier_of(id, self.src) {
                 self.c.qualified_decls.push((
                     id.start_position().row,
-                    name.clone(),
-                    format!("{class}::{name}"),
+                    QualifiedName {
+                        name: name.clone(),
+                        shown: format!("{class}::{name}"),
+                        spelled: Spelled::Binding,
+                    },
                 ));
             }
             self.c.local_binds.push((id.start_position().row, name));

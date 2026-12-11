@@ -2,7 +2,7 @@
 //! (P1), def→use edges between groups (P2) — cross-file when enabled (P4),
 //! topological sort (Kahn) with deterministic (import, file, position) tiebreak.
 //! Single-file is just the one-file case of this.
-use crate::extract::{self, BindingUse, HunkSem, RawHunk};
+use crate::extract::{self, BindingUse, HunkSem, RawHunk, Spelled};
 use crate::model::{Category, Options, Removal, RemovalKind, Strategy};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -2408,18 +2408,26 @@ fn def_frags(v: &DefVerbs, s: &HunkSem, prose: bool) -> Vec<String> {
 
 /// The names as a rationale shows them: a def spelled with a qualifier keeps
 /// its last segment (`Schaeffer::nu`). A name the hunk defines both ways, or
-/// under two qualifiers, is listed once per spelling: `f, A::f`.
+/// under two qualifiers, is listed once per spelling: `f, A::f`; a member
+/// `int A::f = 3;` beside a free `f` too.
 fn shown<'x>(s: &'x HunkSem, names: &[&'x str]) -> Vec<&'x str> {
     let mut out: Vec<&str> = vec![];
     for d in names {
         let mut quals: Vec<&str> = vec![];
-        for (_, q) in s.qualified_names.iter().filter(|(n, _)| n == d) {
-            if !quals.contains(&q.as_str()) {
-                quals.push(q);
+        let mut placed: Vec<&str> = vec![];
+        for q in s.qualified_names.iter().filter(|q| q.name == *d) {
+            if let Spelled::Def { scope } = &q.spelled {
+                placed.push(scope);
+            }
+            if !quals.contains(&q.shown.as_str()) {
+                quals.push(&q.shown);
             }
         }
-        let defs = s.symbols.iter().filter(|sy| sy.name == *d).count();
-        if quals.is_empty() || defs > quals.len() {
+        let bare = s
+            .symbols
+            .iter()
+            .any(|sy| sy.name == *d && !sy.scope.as_deref().is_some_and(|sc| placed.contains(&sc)));
+        if quals.is_empty() || bare {
             quals.insert(0, d);
         }
         for q in quals {

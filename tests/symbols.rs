@@ -196,77 +196,78 @@ fn cpp_function_named_like_its_namespace_is_scoped_by_it() {
     );
 }
 
+/// (source, the function's name, its scope). Each macro row is one of
+/// tree-sitter-cpp's recoveries for a macro before a qualified return type
+/// (an invented `::`, an ERROR holding the class, the same ERROR inside a
+/// template type) that lang::parse now blanks and reparses.
+const MACRO_DECLARATORS: &[(&str, &str, Option<&str>)] = &[
+    (
+        "KOKKOS_INLINE_FUNCTION std::uint64_t cellKeyOf(int a) { return 0; }",
+        "cellKeyOf",
+        None,
+    ),
+    (
+        "template <class T> KOKKOS_INLINE_FUNCTION std::vector<T> tk(T a) { return {}; }",
+        "tk",
+        None,
+    ),
+    (
+        "KOKKOS_INLINE_FUNCTION std::uint64_t Foo::cellKeyOf(int a) { return 0; }",
+        "cellKeyOf",
+        Some("Foo"),
+    ),
+    (
+        "KOKKOS_INLINE_FUNCTION std::uint64_t ns::Foo::cellKeyOf(int a) { return 0; }",
+        "cellKeyOf",
+        Some("ns.Foo"),
+    ),
+    (
+        "template <class T> KOKKOS_INLINE_FUNCTION std::uint64_t G<T>::key2() { return 0; }",
+        "key2",
+        Some("G"),
+    ),
+    (
+        "KOKKOS_INLINE_FUNCTION std::uint64_t Foo::Foo() {}",
+        "Foo",
+        Some("Foo"),
+    ),
+    ("a::b::C* mk() { return 0; }", "mk", None),
+    ("a::b::C& mk2() { return c; }", "mk2", None),
+    ("KOKKOS_FUNCTION a::b::C* mk() { return 0; }", "mk", None),
+    ("KOKKOS_FUNCTION a::b::C& mk2() { return c; }", "mk2", None),
+    // a mixed-case macro is not blanked: these take PastReturn's route
+    ("MyMac a::b::C* mk() { return 0; }", "mk", None),
+    ("MyMac a::b::C& mk2() { return c; }", "mk2", None),
+    (
+        "MyMac std::uint64_t Foo::f() { return 0; }",
+        "f",
+        Some("Foo"),
+    ),
+    (
+        "template <class T> MyMac std::uint64_t G<T>::key2() { return 0; }",
+        "key2",
+        Some("G"),
+    ),
+    // the class an ERROR holds survives a `::` without a scope after it
+    (
+        "MyMac std::uint64_t Foo:: ::f() { return 0; }",
+        "f",
+        Some("Foo"),
+    ),
+    // broken source with a real return type is no macro's recovery: its
+    // ERROR is no class segment
+    ("int Foo::bar baz::f() { return 0; }", "f", Some("Foo.bar")),
+    // an ERROR of two names holds no one class segment
+    (
+        "MyMac std::uint64_t Foo Bar::f() { return 0; }",
+        "f",
+        Some("std.uint64_t"),
+    ),
+];
+
 #[test]
 fn cpp_function_behind_a_macro_is_named_by_its_declarator() {
-    // each macro line is one of tree-sitter-cpp's recoveries for a macro
-    // before a qualified return type (an invented `::`, an ERROR holding the
-    // class, the same ERROR inside a template type) that lang::parse now
-    // blanks and reparses
-    let cases = [
-        (
-            "KOKKOS_INLINE_FUNCTION std::uint64_t cellKeyOf(int a) { return 0; }",
-            "cellKeyOf",
-            None,
-        ),
-        (
-            "template <class T> KOKKOS_INLINE_FUNCTION std::vector<T> tk(T a) { return {}; }",
-            "tk",
-            None,
-        ),
-        (
-            "KOKKOS_INLINE_FUNCTION std::uint64_t Foo::cellKeyOf(int a) { return 0; }",
-            "cellKeyOf",
-            Some("Foo"),
-        ),
-        (
-            "KOKKOS_INLINE_FUNCTION std::uint64_t ns::Foo::cellKeyOf(int a) { return 0; }",
-            "cellKeyOf",
-            Some("ns.Foo"),
-        ),
-        (
-            "template <class T> KOKKOS_INLINE_FUNCTION std::uint64_t G<T>::key2() { return 0; }",
-            "key2",
-            Some("G"),
-        ),
-        (
-            "KOKKOS_INLINE_FUNCTION std::uint64_t Foo::Foo() {}",
-            "Foo",
-            Some("Foo"),
-        ),
-        ("a::b::C* mk() { return 0; }", "mk", None),
-        ("a::b::C& mk2() { return c; }", "mk2", None),
-        ("KOKKOS_FUNCTION a::b::C* mk() { return 0; }", "mk", None),
-        ("KOKKOS_FUNCTION a::b::C& mk2() { return c; }", "mk2", None),
-        // a mixed-case macro is not blanked: these take PastReturn's route
-        ("MyMac a::b::C* mk() { return 0; }", "mk", None),
-        ("MyMac a::b::C& mk2() { return c; }", "mk2", None),
-        (
-            "MyMac std::uint64_t Foo::f() { return 0; }",
-            "f",
-            Some("Foo"),
-        ),
-        (
-            "template <class T> MyMac std::uint64_t G<T>::key2() { return 0; }",
-            "key2",
-            Some("G"),
-        ),
-        // the class an ERROR holds survives a `::` without a scope after it
-        (
-            "MyMac std::uint64_t Foo:: ::f() { return 0; }",
-            "f",
-            Some("Foo"),
-        ),
-        // broken source with a real return type is no macro's recovery: its
-        // ERROR is no class segment
-        ("int Foo::bar baz::f() { return 0; }", "f", Some("Foo.bar")),
-        // an ERROR of two names holds no one class segment
-        (
-            "MyMac std::uint64_t Foo Bar::f() { return 0; }",
-            "f",
-            Some("std.uint64_t"),
-        ),
-    ];
-    for (src, name, scope) in cases {
+    for &(src, name, scope) in MACRO_DECLARATORS {
         let syms = one("a.H", "", &format!("{src}\n"));
         let got: Vec<_> = syms
             .iter()
@@ -301,98 +302,101 @@ fn cpp_macro_before_a_qualified_return_type_in_a_class_body() {
     );
 }
 
+/// (member, its name, scope beyond the enclosing one, scope in a class
+/// body; None where the class body reports no such symbol, each row
+/// saying why)
+const MACRO_SHAPES: &[(&str, &str, &str, Option<&str>)] = &[
+    (
+        "KOKKOS_FUNCTION static std::size_t f() { return 1; }",
+        "f",
+        "",
+        Some("A"),
+    ),
+    (
+        "KOKKOS_FUNCTION constexpr std::size_t f() const { return 1; }",
+        "f",
+        "",
+        Some("A"),
+    ),
+    (
+        "KOKKOS_FUNCTION const std::size_t f() const { return 1; }",
+        "f",
+        "",
+        Some("A"),
+    ),
+    (
+        "KOKKOS_FUNCTION __host__ std::size_t f() const { return 1; }",
+        "f",
+        "",
+        Some("A"),
+    ),
+    // by design: a prototype in a class body is not a symbol
+    (
+        "KOKKOS_FUNCTION virtual std::size_t f() const;",
+        "f",
+        "",
+        None,
+    ),
+    (
+        "KOKKOS_FUNCTION std::enable_if_t<(N>0), int> f() { return 1; }",
+        "f",
+        "",
+        Some("A"),
+    ),
+    (
+        "KOKKOS_FUNCTION typename T::value_type f() const { return 1; }",
+        "f",
+        "",
+        Some("A"),
+    ),
+    // known limitation: a mixed-case macro is not blanked, and
+    // PastReturn does not rescue a class body, so the member is lost there
+    (
+        "MyKokkos_FUNCTION std::size_t f() const { return 1; }",
+        "f",
+        "",
+        None,
+    ),
+    (
+        "template<class T> KOKKOS_FUNCTION static std::size_t f() { return 1; }",
+        "f",
+        "",
+        Some("A"),
+    ),
+    (
+        "explicit KOKKOS_FUNCTION Foo(std::size_t n) {}",
+        "Foo",
+        "",
+        Some("A"),
+    ),
+    // known limitation: `G<T>::key` is no member of a class body; there
+    // it comes out as a symbol `G` in scope A, not `key`
+    (
+        "KOKKOS_FUNCTION std::function<void(int)> G<T>::key() const { return 1; }",
+        "key",
+        "G",
+        None,
+    ),
+];
+
+/// Where each of `MACRO_SHAPES` is tried, and the scope it encloses.
+const MACRO_CONTEXTS: &[(&str, &str)] = &[
+    (
+        "struct A {\n  %\n  int after() { return 2; }\n};\nint g() { return 0; }\n",
+        "A",
+    ),
+    (
+        "namespace n { %\n int after() {return 2;} }\nint g(){return 0;}\n",
+        "n",
+    ),
+    ("%\nint g(){return 0;}\n", ""),
+    ("%\nint g(){return 0;}\n\nint broken( { ;)", ""),
+];
+
 #[test]
 fn cpp_macro_shapes_keep_their_scope_in_every_context() {
-    // (member, its name, scope beyond the enclosing one, scope in a class
-    // body; None where the class body reports no such symbol, each row
-    // saying why)
-    let shapes = [
-        (
-            "KOKKOS_FUNCTION static std::size_t f() { return 1; }",
-            "f",
-            "",
-            Some("A"),
-        ),
-        (
-            "KOKKOS_FUNCTION constexpr std::size_t f() const { return 1; }",
-            "f",
-            "",
-            Some("A"),
-        ),
-        (
-            "KOKKOS_FUNCTION const std::size_t f() const { return 1; }",
-            "f",
-            "",
-            Some("A"),
-        ),
-        (
-            "KOKKOS_FUNCTION __host__ std::size_t f() const { return 1; }",
-            "f",
-            "",
-            Some("A"),
-        ),
-        // by design: a prototype in a class body is not a symbol
-        (
-            "KOKKOS_FUNCTION virtual std::size_t f() const;",
-            "f",
-            "",
-            None,
-        ),
-        (
-            "KOKKOS_FUNCTION std::enable_if_t<(N>0), int> f() { return 1; }",
-            "f",
-            "",
-            Some("A"),
-        ),
-        (
-            "KOKKOS_FUNCTION typename T::value_type f() const { return 1; }",
-            "f",
-            "",
-            Some("A"),
-        ),
-        // known limitation: a mixed-case macro is not blanked, and
-        // PastReturn does not rescue a class body, so the member is lost there
-        (
-            "MyKokkos_FUNCTION std::size_t f() const { return 1; }",
-            "f",
-            "",
-            None,
-        ),
-        (
-            "template<class T> KOKKOS_FUNCTION static std::size_t f() { return 1; }",
-            "f",
-            "",
-            Some("A"),
-        ),
-        (
-            "explicit KOKKOS_FUNCTION Foo(std::size_t n) {}",
-            "Foo",
-            "",
-            Some("A"),
-        ),
-        // known limitation: `G<T>::key` is no member of a class body; there
-        // it comes out as a symbol `G` in scope A, not `key`
-        (
-            "KOKKOS_FUNCTION std::function<void(int)> G<T>::key() const { return 1; }",
-            "key",
-            "G",
-            None,
-        ),
-    ];
-    let contexts = [
-        (
-            "struct A {\n  %\n  int after() { return 2; }\n};\nint g() { return 0; }\n",
-            "A",
-        ),
-        (
-            "namespace n { %\n int after() {return 2;} }\nint g(){return 0;}\n",
-            "n",
-        ),
-        ("%\nint g(){return 0;}\n", ""),
-        ("%\nint g(){return 0;}\n\nint broken( { ;)", ""),
-    ];
-    for (shape, name, own, in_class) in shapes {
-        for (i, (wrap, outer)) in contexts.iter().enumerate() {
+    for &(shape, name, own, in_class) in MACRO_SHAPES {
+        for (i, (wrap, outer)) in MACRO_CONTEXTS.iter().enumerate() {
             let syms = one("a.H", "", &wrap.replace('%', shape));
             let got: Vec<_> = syms
                 .iter()
@@ -1071,4 +1075,170 @@ fn cpp_typedef_struct_symbols() {
             fd("f", Some("Pair.S")),
         ]
     );
+}
+
+/// The def→use edges from `util.C` calling `f()` to `a.H` holding `src`.
+fn edges_to_f(src: &str) -> Vec<String> {
+    run_json(serde_json::json!({ "changes": [
+        { "path": "a.H", "old": "// a\n", "new": format!("// a\n{src}") },
+        { "path": "util.C", "old": "// u\n", "new": "// u\nint g() { return f(); }\n" }
+    ]}))
+    .edges
+    .into_iter()
+    .map(|e| e.why)
+    .collect()
+}
+
+/// Every name a typedef gives a struct is a class of the file, so `B::f` is
+/// its member, closed to other files; a pointer alias names no class.
+#[test]
+fn cpp_every_typedef_name_of_a_struct_is_a_class() {
+    for (decl, open) in [
+        ("typedef struct { int f(); } A, B;\n", false),
+        ("typedef struct { int f(); } *BP, B;\n", false),
+        ("typedef struct S { int f(); } A, *AP, B;\n", false),
+        // an all-pointer typedef: the struct it points to has no name
+        ("typedef struct { int f(); } *B;\n", true),
+        // a function returning a struct is no class `B`
+        ("struct stat B() { struct stat s; return s; }\n", true),
+        ("", true),
+    ] {
+        let want: Vec<String> = if open {
+            vec!["def→use: f".to_string()]
+        } else {
+            vec![]
+        };
+        assert_eq!(
+            edges_to_f(&format!("{decl}int B::f() {{ return 1; }}\n")),
+            want,
+            "{decl}"
+        );
+    }
+}
+
+/// A macro standing alone before an access specifier (`Q_OBJECT`) is no
+/// member `public`, and the members after it stay the class's.
+#[test]
+fn cpp_lone_macro_before_an_access_specifier() {
+    for access in [
+        "public",
+        "protected",
+        "private",
+        "public slots",
+        "private Q_SLOTS",
+    ] {
+        for head in ["class Foo", "class Foo : public QObject"] {
+            let body = format!("{{\n    Q_OBJECT\n{access}:\n    int x;\n    Foo() {{}}\n    int f() {{ return 1; }}\n}}");
+            for (src, outer) in wraps(head, &body) {
+                let own = outer.map_or("Foo".to_string(), |o| format!("{o}.Foo"));
+                let mut want = vec![
+                    spec("class_specifier", "Foo", outer),
+                    fd("Foo", Some(&own)),
+                    fd("f", Some(&own)),
+                ];
+                want.extend(around(outer));
+                want.sort();
+                assert_eq!(sorted(&src), want, "{src}");
+            }
+        }
+    }
+    // a member typed by a macro keeps its name, and `public` with no `:`
+    // after it is no access specifier
+    assert_eq!(
+        sorted("class O {\n    T public;\n    int g() { return 1; }\n};\n"),
+        vec![spec("class_specifier", "O", None), fd("g", Some("O"))]
+    );
+    assert_eq!(
+        sorted("class O {\n    INT pub;\npublic:\n    int g() { return 1; }\n};\n"),
+        vec![spec("class_specifier", "O", None), fd("g", Some("O"))]
+    );
+}
+
+/// An exported class whose head `#ifdef` splits is the class with its
+/// members, at top level and in a namespace, whatever its body holds; a
+/// member defined after the namespace keeps its scope.
+#[test]
+fn cpp_exported_class_head_split_by_ifdef() {
+    let heads = [
+        (
+            "class API Foo : public B",
+            "class API Foo : public C",
+            "class_specifier",
+        ),
+        (
+            "class API Foo",
+            "class API Foo : public C",
+            "class_specifier",
+        ),
+        (
+            "struct API Foo : B",
+            "struct API Foo : C",
+            "struct_specifier",
+        ),
+    ];
+    let bodies = [
+        ("public:\n    int f() { return 1; }\n", true),
+        ("public:\n    int f();\n", false),
+    ];
+    for (first, second, kind) in heads {
+        for (body, inline) in bodies {
+            let class = format!("#ifdef X\n{first} {{\n#else\n{second} {{\n#endif\n{body}}};\n");
+            for outer in [None, Some("N")] {
+                let src = match outer {
+                    None => format!("{class}int z() {{ return 0; }}\n"),
+                    Some(n) => {
+                        format!("namespace {n} {{\n{class}}}\nint {n}::Foo::g() {{ return 2; }}\n")
+                    }
+                };
+                let own = outer.map_or("Foo".to_string(), |o| format!("{o}.Foo"));
+                let mut want = vec![spec(kind, "Foo", outer)];
+                if inline {
+                    want.push(fd("f", Some(&own)));
+                }
+                want.push(match outer {
+                    None => fd("z", None),
+                    Some(_) => fd("g", Some(&own)),
+                });
+                want.sort();
+                assert_eq!(sorted(&src), want, "{src}");
+            }
+        }
+    }
+}
+
+/// A def after an `#ifdef`-split exported head keeps its rows: a change to
+/// it is the hunk it is without the macro, in LF and CRLF files.
+#[test]
+fn cpp_def_after_an_ifdef_split_head_keeps_its_rows() {
+    let file = |mac: &str, z: &str| {
+        format!("#ifdef X\nclass {mac}Foo : public B {{\n#else\nclass {mac}Foo : public C {{\n#endif\npublic:\n    int f() {{ return 1; }}\n}};\n\nint y() {{ return 7; }}\n\nint z() {{ return {z}; }}\n")
+    };
+    let key = |old: &str, new: &str| {
+        hunks("a.H", old, new)
+            .into_iter()
+            .map(|h| (h.new_range, h.enclosing, h.defines, h.category))
+            .collect::<Vec<_>>()
+    };
+    for eol in ["\n", "\r\n"] {
+        let crlf = |s: String| s.replace('\n', eol);
+        let plain = key(&crlf(file("", "0")), &crlf(file("", "1")));
+        assert_eq!(plain.len(), 1, "{plain:?}");
+        assert_eq!(plain[0].1.as_deref(), Some("z"), "{plain:?}");
+        assert_eq!(plain[0].2, vec!["z".to_string()], "{plain:?}");
+        assert_eq!(
+            key(&crlf(file("API ", "0")), &crlf(file("API ", "1"))),
+            plain,
+            "{eol:?}"
+        );
+        assert_eq!(
+            sorted(&crlf(file("API ", "0"))),
+            vec![
+                spec("class_specifier", "Foo", None),
+                fd("f", Some("Foo")),
+                fd("y", None),
+                fd("z", None),
+            ],
+            "{eol:?}"
+        );
+    }
 }

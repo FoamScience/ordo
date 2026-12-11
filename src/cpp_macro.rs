@@ -8,7 +8,11 @@
 //!
 //! A macro exporting a class (`class API Foo final : public B { … }`) makes
 //! tree-sitter read a function `Foo` returning `class API`, or a declaration
-//! with errors; `lang::parse` reparses such a file with those macros blanked.
+//! with errors; a head `#ifdef` splits in two reads as ERRORs that can take
+//! the rest of the file. A macro standing alone before an access specifier
+//! (`Q_OBJECT` then `public:`) makes it read a member `public`. `lang::parse`
+//! reparses such a file with those macros blanked, and a split head with its
+//! `#else` alternative and the directives blanked too.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -45,7 +49,7 @@ pub(crate) fn reparse(
 }
 
 /// The tree to keep for a c++ file, and the text it parsed: `first`, unless
-/// it reads a class some macro exports as something else; then a parse with
+/// it misreads a class through a macro (see `export_macros`); then a parse with
 /// those macros blanked, unless that parse fails or has more ERROR and
 /// MISSING nodes.
 pub(crate) fn unexport<'c>(
@@ -53,13 +57,20 @@ pub(crate) fn unexport<'c>(
     content: &'c str,
     parse: impl FnOnce(&str) -> Option<Tree>,
 ) -> (Tree, Cow<'c, str>) {
-    let macros = export_macros(first.root_node(), content.as_bytes());
+    let mut macros = export_macros(first.root_node(), content.as_bytes());
+    if first.root_node().has_error() {
+        macros.extend(split_heads(first.root_node(), content));
+    }
     if macros.is_empty() {
         return (first, Cow::Borrowed(content));
     }
     let mut out = content.as_bytes().to_vec();
     for m in macros {
-        out[m].fill(b' ');
+        // line breaks stay, so every row after a blanked range keeps its number
+        out[m]
+            .iter_mut()
+            .filter(|b| !matches!(b, b'\n' | b'\r'))
+            .for_each(|b| *b = b' ');
     }
     let Ok(blanked) = String::from_utf8(out) else {
         return (first, Cow::Borrowed(content));
@@ -93,11 +104,12 @@ const HOLDERS: &[&str] = &[
     "preproc_elifdef",
 ];
 
-/// The byte ranges of the macros in `class API Foo …` under `root`. A
-/// class with an empty body or none (`class API Foo;`) reads like a
-/// variable (`struct POINT p;`), so its macro is blanked only when the file
-/// exports another class through it, or when it is spelled like an export
-/// macro (`API`, `GEO_API`, `FOAM_EXPORT`, `MY_DLL`).
+/// The byte ranges of the macros in `class API Foo …` under `root`, and of
+/// a `Q_OBJECT` read as the type of a member `public`. A class with an empty
+/// body or none (`class API Foo;`) reads like a variable (`struct POINT p;`),
+/// so its macro is blanked only when the file exports another class through
+/// it, or when it is spelled like an export macro (`API`, `GEO_API`,
+/// `FOAM_EXPORT`, `MY_DLL`).
 fn export_macros(root: Node, src: &[u8]) -> Vec<std::ops::Range<usize>> {
     let mut sure = vec![];
     let mut maybe = vec![];
@@ -105,6 +117,7 @@ fn export_macros(root: Node, src: &[u8]) -> Vec<std::ops::Range<usize>> {
     while let Some(n) = todo.pop() {
         let mut cur = n.walk();
         for c in n.named_children(&mut cur) {
+            sure.extend(access_macro(c, src).map(|m| m.byte_range()));
             match export_macro(c) {
                 Some((m, true)) => {
                     sure.push(m.byte_range());
@@ -170,6 +183,110 @@ fn export_macro(n: Node) -> Option<(Node, bool)> {
         _ => None,
     };
     sure.map(|s| (name, s))
+}
+
+/// The bytes to blank so an exported class head `#ifdef` splits reads as
+/// its first branch's head: the `#if` line, the macro in that head, and the
+/// lines from `#else` through `#endif`. Only a head on one line, each branch
+/// one head of the same class, the macro between the keyword and the name:
+///
+/// ```text
+/// #ifdef X
+/// class API Foo : public B {
+/// #else
+/// class API Foo : public C {
+/// #endif
+/// ```
+fn split_heads<'c>(root: Node, content: &'c str) -> Vec<std::ops::Range<usize>> {
+    static RES: OnceLock<(regex::Regex, regex::Regex)> = OnceLock::new();
+    let (directive, head) = RES.get_or_init(|| {
+        (
+            regex::Regex::new(r"^[ \t]*#[ \t]*(if|ifdef|ifndef|else|elif|elifdef|elifndef|endif)\b")
+                .expect("valid pattern"),
+            regex::Regex::new(
+                r"^[ \t]*(?:class|struct|union)[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+([A-Za-z_][A-Za-z0-9_]*)\b[^;{}]*\{[ \t]*\r?$",
+            )
+            .expect("valid pattern"),
+        )
+    });
+    let mut at = 0;
+    let lines: Vec<(usize, &str)> = content
+        .split('\n')
+        .map(|l| {
+            let start = at;
+            at += l.len() + 1;
+            (start, l)
+        })
+        .collect();
+    let kind = |l: &'c str| {
+        directive
+            .captures(l.strip_suffix('\r').unwrap_or(l))
+            .map(|c| c.get(1).expect("group 1").as_str())
+    };
+    // a block in a comment or a string literal is text, not a directive
+    let quoted = |at: usize| {
+        let mut n = root.descendant_for_byte_range(at, at);
+        while let Some(m) = n {
+            if m.kind().contains("comment") || m.kind().contains("string") {
+                return true;
+            }
+            n = m.parent();
+        }
+        false
+    };
+    let mut out = vec![];
+    for w in lines.windows(5) {
+        let [(if_at, if_line), (_, first), (else_at, else_line), (_, second), (end_at, end_line)] =
+            w
+        else {
+            continue;
+        };
+        let opens = matches!(kind(if_line), Some("if" | "ifdef" | "ifndef"));
+        let splits = matches!(
+            kind(else_line),
+            Some("else" | "elif" | "elifdef" | "elifndef")
+        );
+        if !opens || !splits || kind(end_line) != Some("endif") {
+            continue;
+        }
+        let (Some(a), Some(b)) = (head.captures(first), head.captures(second)) else {
+            continue;
+        };
+        let (an, bn) = (a.get(2).map(|m| m.as_str()), b.get(2).map(|m| m.as_str()));
+        if an != bn || an == Some("final") || [*if_at, *else_at, *end_at].into_iter().any(quoted) {
+            continue;
+        }
+        let mac = a.get(1).expect("group 1");
+        let first_at = if_at + if_line.len() + 1;
+        out.push(*if_at..if_at + if_line.len());
+        out.push(first_at + mac.start()..first_at + mac.end());
+        out.push(*else_at..end_at + end_line.len());
+    }
+    out
+}
+
+/// `Q_OBJECT` when `n` is how tree-sitter reads a macro standing alone in a
+/// class body before `public:`, `protected:` or `private:`: a member named
+/// for the access specifier, typed by the macro, with the `:` after it
+/// (`public slots:` included).
+fn access_macro<'t>(n: Node<'t>, src: &[u8]) -> Option<Node<'t>> {
+    if !matches!(n.kind(), "field_declaration" | "function_definition")
+        || n.parent()?.kind() != "field_declaration_list"
+    {
+        return None;
+    }
+    let access = n.child_by_field_name("declarator").filter(|d| {
+        d.kind() == "field_identifier"
+            && matches!(d.utf8_text(src), Ok("public" | "protected" | "private"))
+    })?;
+    let past = src[access.end_byte()..].trim_ascii_start();
+    let past = [b"slots".as_slice(), b"Q_SLOTS"]
+        .iter()
+        .find_map(|w| past.strip_prefix(*w))
+        .map_or(past, <[u8]>::trim_ascii_start);
+    (past.starts_with(b":") && !past.starts_with(b"::")).then_some(())?;
+    n.child_by_field_name("type")
+        .filter(|t| t.kind() == "type_identifier")
 }
 
 /// The `{…}` that closes a declaration or a member: its last declarator's
@@ -362,6 +479,32 @@ mod tests {
         assert_eq!(
             kept.root_node().child(0).expect("class").kind(),
             "class_specifier"
+        );
+    }
+
+    #[test]
+    fn a_split_head_in_a_comment_or_a_string_is_text() {
+        let spec = for_path("a.H").expect("cpp");
+        let mut parser = tree_sitter::Parser::new();
+        parser.set_language(&(spec.language)()).expect("grammar");
+        let block =
+            "#ifdef X\nclass API Foo : public B {\n#else\nclass API Foo : public C {\n#endif\n";
+        let mut heads = |src: &str| {
+            let tree = parser.parse(src, None).expect("parses");
+            assert!(tree.root_node().has_error(), "{src}");
+            split_heads(tree.root_node(), src).len()
+        };
+        assert_eq!(heads(&format!("{block}}};\nint broken( {{ ;)\n")), 3);
+        assert_eq!(heads(&format!("/*\n{block}*/\nint broken( {{ ;)\n")), 0);
+        assert_eq!(
+            heads(&format!(
+                "const char* s = R\"(\n{block})\";\nint broken( {{ ;)\n"
+            )),
+            0
+        );
+        assert_eq!(
+            heads(&format!("{block}}};\nint broken( {{ ;)\n").replace('\n', "\r\n")),
+            3
         );
     }
 
