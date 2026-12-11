@@ -7,6 +7,7 @@
 //! Tier-1: python, xonsh, javascript, typescript, tsx, go, c, cpp, java, lua,
 //! markdown. Config formats (json, yaml, toml) are a third shape alongside
 //! code and prose — see the `data` flag.
+use crate::cpp_macro;
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -1584,7 +1585,7 @@ thread_local! {
     /// caching is otherwise invisible, since every call still returns a
     /// correct tree. Read by `tree_cache_tests`.
     #[cfg(test)]
-    static PARSE_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static PARSE_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static TREE_CACHE: RefCell<Vec<CacheEntry>> = const { RefCell::new(Vec::new()) };
     /// this thread's share of `TREE_CACHE_BYTES`: all of it, unless it is one
     /// of a run's workers (see `seed`)
@@ -1639,7 +1640,15 @@ pub(crate) fn parse(spec: &LangSpec, content: &str) -> Option<Tree> {
             parser.set_language(&(spec.language)()).ok()?;
             *last_lang = spec.name;
         }
-        parser.parse(content, None)
+        let tree = parser.parse(content, None)?;
+        if spec.name == "cpp" && tree.root_node().has_error() {
+            return Some(cpp_macro::reparse(tree, content, |blanked| {
+                #[cfg(test)]
+                PARSE_COUNT.with(|c| c.set(c.get() + 1));
+                parser.parse(blanked, None)
+            }));
+        }
+        Some(tree)
     })?;
 
     TREE_CACHE.with(|c| {
