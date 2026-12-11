@@ -65,11 +65,12 @@ macro_rules! ctor_qual {
         concat!("noexcept(?:", ws!(), "*", paren!(), ")?|const|volatile")
     };
 }
-/// What may stand between a constructor's parameters and its `;` or
-/// `= default`: `ctor_qual!`s.
+/// Any number of `ctor_qual!`s and of the alternatives given, each after
+/// blanks: with none, what may stand between a constructor's parameters and
+/// its `;` or `= default`.
 macro_rules! ctor_quals {
-    () => {
-        concat!("(?:", ws!(), "*(?:", ctor_qual!(), "))*")
+    ($($more:expr),*) => {
+        concat!("(?:", ws!(), "*(?:", ctor_qual!(), $("|", $more,)* "))*")
     };
 }
 /// The same before its body, its initializer list, `try` or `requires`, and
@@ -77,17 +78,7 @@ macro_rules! ctor_quals {
 /// boundary, so a run of capitals is one, never split.
 macro_rules! ctor_tail {
     () => {
-        concat!(
-            "(?:",
-            ws!(),
-            "*(?:",
-            ctor_qual!(),
-            r"|[A-Z][A-Z0-9_]*\b(?:",
-            ws!(),
-            "*",
-            paren!(),
-            ")?))*"
-        )
+        ctor_quals!(concat!(r"[A-Z][A-Z0-9_]*\b(?:", ws!(), "*", paren!(), ")?"))
     };
 }
 /// An attribute of a class: `[[…]]`, `alignas(…)`, `__attribute__((…))`,
@@ -166,206 +157,215 @@ macro_rules! cv {
     };
 }
 
-/// anagnosis units/cpp_macros.py's `_CPP_MACRO` behind the `(?-u)` byte-mode
-/// flag. Group 1 is the macro; then, by the shape after it:
-/// - a qualified type (group 2 its last segment) or builtin words, and the
-///   name (group 3);
-/// - a destructor, no group;
-/// - a conversion operator, the first word of its type group 4;
-/// - a constructor with an initializer list, its name group 5;
-/// - an unqualified type or a `decltype(…)` (group 6) and the name (group 7);
-/// - a plain constructor, its name group 8;
-/// - a constructor or destructor defined out of its class, the class group 9
-///   and the name group 10.
-const CPP_MACRO: &str = concat!(
-    r"(?-u)([A-Z][A-Z0-9_]{1,63}|[A-Z][A-Za-z0-9_]{0,62}_[A-Z0-9_]{0,62}[A-Z0-9])",
-    ws!(),
-    "+",
-    r"(?:(?:static|inline|constexpr|consteval|constinit|const|volatile|virtual|explicit|friend|extern|mutable",
-    r"|typename|__host__|__device__|__forceinline__)[ \t\r\n]+|\[\[[^\[\];{}]{0,256}\]\][ \t\r\n]*)*",
-    "(?:(?:(?:::)?",
-    id!(),
-    "(?:",
-    ws!(),
-    "*",
-    targs!(),
-    ")?(?:",
-    ws!(),
-    "*::",
-    ws!(),
-    "*(",
-    id!(),
-    ")(?:",
-    ws!(),
-    "*",
-    targs!(),
-    ")?)+|",
-    r"(?:(?:signed|unsigned|short|long)[ \t\r\n]+)*",
-    r"(?:void|bool|char|char8_t|char16_t|char32_t|wchar_t|short|int|long|float|double|auto|signed|unsigned)",
-    ")",
-    cv!(),
-    "(",
-    id!(),
-    ")",
-    "|~",
-    ws!(),
-    "*",
-    id!(),
-    ws!(),
-    r"*\(",
-    "|operator",
-    ws!(),
-    "+(?:const",
-    ws!(),
-    "+)?(",
-    id!(),
-    ")(?:",
-    ws!(),
-    "*",
-    targs!(),
-    ")?(?:",
-    ws!(),
-    "*::",
-    ws!(),
-    "*",
-    id!(),
-    "(?:",
-    ws!(),
-    "*",
-    targs!(),
-    r")?)*[ \t\r\n*&]*\(",
-    "|(",
-    id!(),
-    ")",
-    ws!(),
-    "*",
-    params!(),
-    ctor_tail!(),
-    ws!(),
-    r"*(?:try\b",
-    ws!(),
-    "*)?:",
-    ws!(),
-    "*[A-Za-z_]",
-    "|(decltype",
-    ws!(),
-    r"*\([^;{}]{0,256}?\)|(?:::)?",
-    id!(),
-    "(?:",
-    ws!(),
-    "*",
-    targs!(),
-    ")?)",
-    cv!(),
-    "(",
-    id!(),
-    ")",
-    "|(",
-    id!(),
-    ")",
-    ws!(),
-    "*",
-    params!(),
-    "(?:",
-    ctor_quals!(),
-    ws!(),
-    "*(?:;|=",
-    ws!(),
-    "*(?:default|delete)",
-    ws!(),
-    "*;)|",
-    ctor_tail!(),
-    ws!(),
-    r"*(?:\{|try",
-    ws!(),
-    r"*\{|requires\b",
-    ws!(),
-    "*[A-Za-z_(]))",
-    "|(",
-    id!(),
-    ")(?:",
-    ws!(),
-    "*",
-    targs!(),
-    ")?",
-    ws!(),
-    "*::",
-    ws!(),
-    "*~?",
-    ws!(),
-    "*(",
-    id!(),
-    ")",
-    ws!(),
-    r"*\()",
-);
+/// Declares each pattern shared with anagnosis as a `&str` const, and for the
+/// tests `SHARED`: every one of them by its key in the shared fixture, so no
+/// pattern declared here is left out of the fixture and compile tests.
+macro_rules! shared_patterns {
+    ($($(#[$doc:meta])* const $name:ident[$key:literal] = $value:expr;)*) => {
+        $($(#[$doc])* const $name: &str = $value;)*
+        #[cfg(test)]
+        const SHARED: &[(&str, &str)] = &[$(($key, $name)),*];
+    };
+}
 
-/// anagnosis units/cpp_macros.py's `_TYPES`: per match, in whichever groups
-/// take part, names the file declares as types, each name `DECLARATOR` finds
-/// there. A class, struct, union or enum defined or declared, the last name of
-/// a typedef without braces, the names after a `}`
-/// (`typedef struct { … } V, *PV;`), a `using` alias.
-const TYPES: &str = concat!(
-    r"(?-u)\b(?:class|struct|union|enum)",
-    class_name!(),
-    ws!(),
-    "*",
-    class_tail!(),
-    "(?:",
-    lower!(),
-    ws!(),
-    "*[:{]|[:{;<])",
-    r"|\btypedef\b[^;{}]*?(",
-    id!(),
-    ")",
-    ws!(),
-    r"*(?:\[[^;\]]*\]",
-    ws!(),
-    "*)*;",
-    r"|\}([ \t\r\n*&]*",
-    id!(),
-    "(?:",
-    ws!(),
-    r"*(?:\[[^;\]]*\]",
-    ws!(),
-    r"*)*,[ \t\r\n*&]*",
-    id!(),
-    ")*)",
-    ws!(),
-    r"*[;,\[]",
-    r"|\busing",
-    ws!(),
-    "+(",
-    id!(),
-    ")",
-    ws!(),
-    "*=",
-);
+shared_patterns! {
+    /// anagnosis units/cpp_macros.py's `_CPP_MACRO` behind the `(?-u)` byte-mode
+    /// flag. Group 1 is the macro; then, by the shape after it:
+    /// - a qualified type (group 2 its last segment) or builtin words, and the
+    ///   name (group 3);
+    /// - a destructor, no group;
+    /// - a conversion operator, the first word of its type group 4;
+    /// - a constructor with an initializer list, its name group 5;
+    /// - an unqualified type or a `decltype(…)` (group 6) and the name (group 7);
+    /// - a plain constructor, its name group 8;
+    /// - a constructor or destructor defined out of its class, the class group 9
+    ///   and the name group 10.
+    const CPP_MACRO["pattern"] = concat!(
+        r"(?-u)([A-Z][A-Z0-9_]{1,63}|[A-Z][A-Za-z0-9_]{0,62}_[A-Z0-9_]{0,62}[A-Z0-9])",
+        ws!(),
+        "+",
+        r"(?:(?:static|inline|constexpr|consteval|constinit|const|volatile|virtual|explicit|friend|extern|mutable",
+        r"|typename|__host__|__device__|__forceinline__)[ \t\r\n]+|\[\[[^\[\];{}]{0,256}\]\][ \t\r\n]*)*",
+        "(?:(?:(?:::)?",
+        id!(),
+        "(?:",
+        ws!(),
+        "*",
+        targs!(),
+        ")?(?:",
+        ws!(),
+        "*::",
+        ws!(),
+        "*(",
+        id!(),
+        ")(?:",
+        ws!(),
+        "*",
+        targs!(),
+        ")?)+|",
+        r"(?:(?:signed|unsigned|short|long)[ \t\r\n]+)*",
+        r"(?:void|bool|char|char8_t|char16_t|char32_t|wchar_t|short|int|long|float|double|auto|signed|unsigned)",
+        ")",
+        cv!(),
+        "(",
+        id!(),
+        ")",
+        "|~",
+        ws!(),
+        "*",
+        id!(),
+        ws!(),
+        r"*\(",
+        "|operator",
+        ws!(),
+        "+(?:const",
+        ws!(),
+        "+)?(",
+        id!(),
+        ")(?:",
+        ws!(),
+        "*",
+        targs!(),
+        ")?(?:",
+        ws!(),
+        "*::",
+        ws!(),
+        "*",
+        id!(),
+        "(?:",
+        ws!(),
+        "*",
+        targs!(),
+        r")?)*[ \t\r\n*&]*\(",
+        "|(",
+        id!(),
+        ")",
+        ws!(),
+        "*",
+        params!(),
+        ctor_tail!(),
+        ws!(),
+        r"*(?:try\b",
+        ws!(),
+        "*)?:",
+        ws!(),
+        "*[A-Za-z_]",
+        "|(decltype",
+        ws!(),
+        r"*\([^;{}]{0,256}?\)|(?:::)?",
+        id!(),
+        "(?:",
+        ws!(),
+        "*",
+        targs!(),
+        ")?)",
+        cv!(),
+        "(",
+        id!(),
+        ")",
+        "|(",
+        id!(),
+        ")",
+        ws!(),
+        "*",
+        params!(),
+        "(?:",
+        ctor_quals!(),
+        ws!(),
+        "*(?:;|=",
+        ws!(),
+        "*(?:default|delete)",
+        ws!(),
+        "*;)|",
+        ctor_tail!(),
+        ws!(),
+        r"*(?:\{|try",
+        ws!(),
+        r"*\{|requires\b",
+        ws!(),
+        "*[A-Za-z_(]))",
+        "|(",
+        id!(),
+        ")(?:",
+        ws!(),
+        "*",
+        targs!(),
+        ")?",
+        ws!(),
+        "*::",
+        ws!(),
+        "*~?",
+        ws!(),
+        "*(",
+        id!(),
+        ")",
+        ws!(),
+        r"*\()",
+    );
 
-/// anagnosis units/cpp_macros.py's `_DECLARATOR`: each name of a
-/// declarator list in a `TYPES` group, group 1.
-const DECLARATOR: &str = concat!(r"(?-u)(?:^|,)[ \t\r\n*&]*(", id!(), ")");
+    /// anagnosis units/cpp_macros.py's `_TYPES`: per match, in whichever groups
+    /// take part, names the file declares as types, each name `DECLARATOR` finds
+    /// there. A class, struct, union or enum defined or declared, the last name of
+    /// a typedef without braces, the names after a `}`
+    /// (`typedef struct { … } V, *PV;`), a `using` alias.
+    const TYPES["types"] = concat!(
+        r"(?-u)\b(?:class|struct|union|enum)",
+        class_name!(),
+        ws!(),
+        "*",
+        class_tail!(),
+        "(?:",
+        lower!(),
+        ws!(),
+        "*[:{]|[:{;<])",
+        r"|\btypedef\b[^;{}]*?(",
+        id!(),
+        ")",
+        ws!(),
+        r"*(?:\[[^;\]]*\]",
+        ws!(),
+        "*)*;",
+        r"|\}([ \t\r\n*&]*",
+        id!(),
+        "(?:",
+        ws!(),
+        r"*(?:\[[^;\]]*\]",
+        ws!(),
+        r"*)*,[ \t\r\n*&]*",
+        id!(),
+        ")*)",
+        ws!(),
+        r"*[;,\[]",
+        r"|\busing",
+        ws!(),
+        "+(",
+        id!(),
+        ")",
+        ws!(),
+        "*=",
+    );
 
-/// anagnosis units/cpp_macros.py's `_CLASS_HEAD`: a class keyword and its
-/// name, group 1 or 2, where `class_head` starts reading a class head.
-const CLASS_HEAD: &str = concat!(r"(?-u)\b(?:class|struct|union)", class_name!(), ws!(), "*");
+    /// anagnosis units/cpp_macros.py's `_DECLARATOR`: each name of a
+    /// declarator list in a `TYPES` group, group 1.
+    const DECLARATOR["declarator"] = concat!(r"(?-u)(?:^|,)[ \t\r\n*&]*(", id!(), ")");
 
-/// anagnosis units/cpp_macros.py's `_HEAD_TAIL`: what may stand between the
-/// name, or its template arguments, and the bases of a class head.
-const HEAD_TAIL: &str = concat!(
-    "(?-u)",
-    ws!(),
-    "*",
-    class_tail!(),
-    "(?:",
-    lower!(),
-    ws!(),
-    "*)?"
-);
+    /// anagnosis units/cpp_macros.py's `_CLASS_HEAD`: a class keyword and its
+    /// name, group 1 or 2, where `class_head` starts reading a class head.
+    const CLASS_HEAD["class_head"] = concat!(r"(?-u)\b(?:class|struct|union)", class_name!(), ws!(), "*");
 
-/// At most this many bytes after a class name are read for its template
-/// arguments, tail and bases.
-const HEAD_SPAN: usize = 4096;
+    /// anagnosis units/cpp_macros.py's `_HEAD_TAIL`: what may stand between the
+    /// name, or its template arguments, and the bases of a class head.
+    const HEAD_TAIL["head_tail"] = concat!(
+        "(?-u)",
+        ws!(),
+        "*",
+        class_tail!(),
+        "(?:",
+        lower!(),
+        ws!(),
+        "*)?"
+    );
+}
 
 /// The kind of each token of a base clause but a word or a directive (see
 /// `base_token`).
@@ -883,34 +883,33 @@ impl<'c> Scopes<'c> {
 /// The class a `{` opens, from `head`, the text since the last `;`, `{` or
 /// `}`: the name of the first `CLASS_HEAD` match not after `->` followed only
 /// by template arguments (see `group_end`), a `HEAD_TAIL` and base clauses
-/// (see `bases`) up to the `{`, within `HEAD_SPAN` bytes. So
+/// (see `bases`) up to the `{`, however long. So
 /// `template <class T> struct Foo<T*>` is Foo, and neither
 /// `void g(struct Foo* p)`, `template <class T> T f()`,
 /// `auto f() -> struct Foo` nor `struct Foo\n#define X\nvoid f()` opens a
 /// class body. A match within what an earlier one read is not tried, so each
-/// byte is read once.
+/// byte is read once. `HEAD_TAIL` is matched anchored on the head past what
+/// was read: it never looks behind its start, whose first byte is a blank or
+/// starts a word whose `\b` comes after it.
 fn class_head(head: &[u8]) -> Option<&[u8]> {
     static RES: OnceLock<(regex::bytes::Regex, regex::bytes::Regex)> = OnceLock::new();
     let (name, tail) = RES.get_or_init(|| {
         (
             regex::bytes::Regex::new(CLASS_HEAD).expect("valid pattern"),
-            regex::bytes::Regex::new(HEAD_TAIL).expect("valid pattern"),
+            regex::bytes::Regex::new(&format!("^{HEAD_TAIL}")).expect("valid pattern"),
         )
     });
     let mut at = 0;
     while let Some(caps) = name.captures_at(head, at) {
         let m = caps.get(0).expect("the match");
-        let end = head.len().min(m.end() + HEAD_SPAN);
         let (mut ok, mut reached) = (true, m.end());
         if head.get(reached) == Some(&b'<') {
-            (ok, reached) = group_end(head, reached, end);
+            (ok, reached) = group_end(head, reached);
         }
         if ok {
-            let tail_end = tail
-                .find_at(&head[..end], reached)
-                .map_or(reached, |t| t.end());
-            (ok, reached) = bases(head, tail_end, end);
-            if ok && end == head.len() && !after_arrow(head, m.start()) {
+            let tail_len = tail.find(&head[reached..]).map_or(0, |t| t.end());
+            (ok, reached) = bases(head, reached + tail_len);
+            if ok && !after_arrow(head, m.start()) {
                 return caps.get(1).or_else(|| caps.get(2)).map(|g| g.as_bytes());
             }
         }
@@ -927,17 +926,17 @@ fn after_arrow(code: &[u8], mut at: usize) -> bool {
     code[at.saturating_sub(2)..at] == *b"->"
 }
 
-/// Whether `code[at..end]` holds only blanks, directives and base clauses,
+/// Whether `code[at..]` holds only blanks, directives and base clauses,
 /// and where the reading stopped. Each clause is a `:` or `,` (a head
 /// `#ifdef` splits has two `:`), then access words and `virtual`, then words
 /// joined by `::`, `template` after one, each taking bracketed groups (see
 /// `group_end`), then an optional `...`: `public MACRO(Bar)`,
 /// `decltype(x)::type`, `Bar<T>::template X<U>`. Never two names in a row, so
 /// `struct Foo : Bar x::f()` is no head.
-fn bases(code: &[u8], at: usize, end: usize) -> (bool, usize) {
+fn bases(code: &[u8], at: usize) -> (bool, usize) {
     let (mut state, mut i) = (b' ', at);
-    while i < end {
-        let (kind, after) = base_token(code, i, end);
+    while i < code.len() {
+        let (kind, after) = base_token(code, i);
         if kind == b' ' {
             i = after;
             continue;
@@ -954,7 +953,7 @@ fn bases(code: &[u8], at: usize, end: usize) -> (bool, usize) {
             continue;
         }
         let ok;
-        (ok, i) = group_end(code, i, end);
+        (ok, i) = group_end(code, i);
         if !ok {
             return (false, i);
         }
@@ -966,13 +965,13 @@ fn bases(code: &[u8], at: usize, end: usize) -> (bool, usize) {
 /// blank or a directive, `b's'` a `::`, `b':'` or `b','`, `b'('` the open of
 /// a group, `b'.'` a `...`, `b'a'` an access word or `virtual`, `b't'`
 /// `template`, `b'w'` another word, `b'?'` anything else.
-fn base_token(code: &[u8], at: usize, end: usize) -> (u8, usize) {
-    let rest = &code[at..end];
+fn base_token(code: &[u8], at: usize) -> (u8, usize) {
+    let rest = &code[at..];
     if let Some(&(token, kind)) = BASE_PUNCT.iter().find(|(t, _)| rest.starts_with(t)) {
         return (kind, at + token.len());
     }
     if code[at] == b'#' {
-        return (b' ', directive_end(code, at, end));
+        return (b' ', directive_end(code, at));
     }
     let len = rest
         .iter()
@@ -992,10 +991,10 @@ fn word_kind(word: &[u8]) -> u8 {
         .map_or(b'w', |&(_, kind)| kind)
 }
 
-/// Past the line break that ends the directive at `at`, or `end`: a `\`
-/// before a break continues it.
-fn directive_end(code: &[u8], mut at: usize, end: usize) -> usize {
-    while let Some(off) = code[at..end].iter().position(|&b| b == b'\n') {
+/// Past the line break that ends the directive at `at`, or the end of `code`:
+/// a `\` before a break continues it.
+fn directive_end(code: &[u8], mut at: usize) -> usize {
+    while let Some(off) = code[at..].iter().position(|&b| b == b'\n') {
         let brk = at + off;
         let back = if brk > at && code[brk - 1] == b'\r' {
             brk - 1
@@ -1007,20 +1006,20 @@ fn directive_end(code: &[u8], mut at: usize, end: usize) -> usize {
         }
         at = brk + 1;
     }
-    end
+    code.len()
 }
 
-/// Whether a bracketed group `(…)`, `[…]` or `<…>` opening at `at` closes
-/// before `end`, and past its close or where the reading stopped. In
+/// Whether a bracketed group `(…)`, `[…]` or `<…>` opening at `at` closes,
+/// and past its close or where the reading stopped. In
 /// parentheses and brackets `<` and `>` are no brackets (`Bar<(a > b)>`); in
 /// angles `<<` is a shift and the `>` of `->` no close (`Bar<1<<2>`,
 /// `Bar<x->y>`). Not ok at a close that does not match its open.
-fn group_end(code: &[u8], at: usize, end: usize) -> (bool, usize) {
+fn group_end(code: &[u8], at: usize) -> (bool, usize) {
     let mut closes: Vec<u8> = vec![];
     let mut i = at;
-    while i < end {
+    while i < code.len() {
         let top = closes.last().copied();
-        if top == Some(b'>') && code[i..end].starts_with(b"<<") {
+        if top == Some(b'>') && code[i..].starts_with(b"<<") {
             i += 2;
             continue;
         }
@@ -1133,31 +1132,21 @@ mod tests {
     #[test]
     fn blanks_what_the_shared_corpus_says() {
         let fixture: serde_json::Value = serde_json::from_str(FIXTURE).expect("fixture parses");
-        assert_eq!(
-            CPP_MACRO.strip_prefix("(?-u)"),
-            fixture["pattern"].as_str(),
-            "the pattern differs from the fixture's"
-        );
-        assert_eq!(
-            TYPES.strip_prefix("(?-u)"),
-            fixture["types"].as_str(),
-            "the types pattern differs from the fixture's"
-        );
-        assert_eq!(
-            DECLARATOR.strip_prefix("(?-u)"),
-            fixture["declarator"].as_str(),
-            "the declarator pattern differs from the fixture's"
-        );
-        assert_eq!(
-            CLASS_HEAD.strip_prefix("(?-u)"),
-            fixture["class_head"].as_str(),
-            "the class head pattern differs from the fixture's"
-        );
-        assert_eq!(
-            HEAD_TAIL.strip_prefix("(?-u)"),
-            fixture["head_tail"].as_str(),
-            "the head tail pattern differs from the fixture's"
-        );
+        let keys: HashSet<&str> = fixture
+            .as_object()
+            .expect("an object")
+            .keys()
+            .map(String::as_str)
+            .filter(|&k| k != "cases")
+            .collect();
+        assert_eq!(keys, SHARED.iter().map(|&(k, _)| k).collect());
+        for &(key, pattern) in SHARED {
+            assert_eq!(
+                pattern.strip_prefix("(?-u)"),
+                fixture[key].as_str(),
+                "the {key} pattern differs from the fixture's"
+            );
+        }
         let cases = fixture["cases"].as_array().expect("cases");
         assert!(cases.len() > 1000, "{} cases", cases.len());
         let blanked = cases.iter().filter(|c| !c["blanked"].is_null()).count();
@@ -1170,8 +1159,51 @@ mod tests {
 
     #[test]
     fn every_pattern_compiles_within_the_size_limit() {
-        for pattern in [CPP_MACRO, TYPES, DECLARATOR, CLASS_HEAD, HEAD_TAIL] {
-            regex::bytes::Regex::new(pattern).expect("compiles within the default size limit");
+        for &(key, pattern) in SHARED {
+            regex::bytes::Regex::new(pattern).unwrap_or_else(|e| panic!("the {key} pattern: {e}"));
+        }
+    }
+
+    /// anagnosis tests/test_units.py's long class heads: what stands before
+    /// the unit, the unit repeated, and whether the head opens a class body.
+    const HEAD_UNITS: &[(&str, &str, bool)] = &[
+        ("", " final", true),
+        ("", " FOO", true),
+        ("", " FOO(1)", true),
+        ("", " __attribute__((x))", true),
+        ("", " Ab", false),
+        ("", "<a", false),
+        ("", "<", false),
+        ("", "<a<b>", false),
+        ("", "<a>", false),
+        (" : A", " : public B", true),
+        (" : A", ", public B<C<D>>::E", true),
+        (" : A", ", virtual ::B...", true),
+        (" : A", ", MACRO(B)", true),
+        (" : A", "::template B<(a > b)>", true),
+        (" : A", " public", false),
+        (" : A", "<B", false),
+        (" : A<", "(a > b)<<", false),
+        ("", "\n#if x \\\n y", true),
+        ("", "\n#x\\\r\n", true),
+        ("", "\n#x\\\r", true),
+        ("", "\n#x\\", true),
+    ];
+
+    #[test]
+    fn a_class_head_past_100_kb_opens_its_body_as_a_short_one_would() {
+        const CTOR: &str = "{ KOKKOS_FUNCTION Foo() {} };";
+        for &(lead, unit, opens) in HEAD_UNITS {
+            let head = format!("struct Foo{lead}{}", unit.repeat(8 * (13_000 / unit.len())));
+            assert!(head.len() > 100_000);
+            let src = format!("{head}\n\n{CTOR}");
+            let blanked = opens.then(|| src.replace("KOKKOS_FUNCTION", &" ".repeat(15)));
+            assert_eq!(blank(&src), blanked, "{lead:?} {unit:?}");
+            assert_eq!(
+                blank(&format!("{head}\n\n (\n{CTOR}")),
+                None,
+                "{lead:?} {unit:?}"
+            );
         }
     }
 
