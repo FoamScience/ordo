@@ -196,11 +196,16 @@ fn columns() -> &'static [Column] {
             "lang",
             lang::all()
                 .iter()
-                .map(|s| s.name.to_string())
+                .filter_map(|s| lang_slot(s.name))
+                .map(str::to_string)
                 .chain(["none".to_string()]),
+            // a feature-gated grammar's file fills lang_none, as in a build
+            // without that feature; its other columns still read what the
+            // grammar parsed, so the schema is fixed but not the values
             |f| {
                 lang::for_path(f.path)
-                    .map_or("none", |s| s.name)
+                    .and_then(|s| lang_slot(s.name))
+                    .unwrap_or("none")
                     .to_string()
             },
         ));
@@ -230,6 +235,12 @@ fn columns() -> &'static [Column] {
         ]);
         cols
     })
+}
+
+/// A language's `lang_*` slot: none for a grammar behind a cargo feature, so
+/// the columns are the same in every feature set.
+fn lang_slot(name: &'static str) -> Option<&'static str> {
+    (!lang::OPTIONAL.contains(&name)).then_some(name)
 }
 
 struct RationaleRe {

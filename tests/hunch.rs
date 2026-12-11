@@ -83,6 +83,113 @@ fn one_hot_groups_set_exactly_one_column() {
     }
 }
 
+/// The `lang_*` slots of the default build, the schema src/hunch.json was
+/// trained on: a feature-gated grammar adds none.
+const DEFAULT_LANG_SLOTS: &[&str] = &[
+    "python",
+    "xonsh",
+    "javascript",
+    "rust",
+    "typescript",
+    "tsx",
+    "go",
+    "c",
+    "cpp",
+    "java",
+    "php",
+    "lua",
+    "markdown",
+    "rst",
+    "json",
+    "yaml",
+    "toml",
+    "ini",
+    "cmake",
+    "make",
+    "nix",
+    "jsonnet",
+    "bash",
+    "jinja",
+    "css",
+    "scss",
+    "html",
+    "svelte",
+    "gotmpl",
+    "erb",
+    "none",
+];
+
+fn lang_slots() -> Vec<String> {
+    hunch::names()
+        .iter()
+        .filter_map(|n| n.strip_prefix("lang_"))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn the_schema_is_the_default_builds_in_every_feature_set() {
+    assert_eq!(lang_slots(), DEFAULT_LANG_SLOTS);
+    assert!(hunch::model_fits(), "{:?}", hunch::misfit(None));
+}
+
+#[test]
+fn only_a_feature_gated_grammar_goes_without_a_lang_slot() {
+    let slots = lang_slots();
+    let mut slotless: Vec<&str> = ordo_diff::languages()
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| !slots.iter().any(|s| s == name))
+        .collect();
+    slotless.sort();
+    let gated: Vec<&str> = [
+        ("foam", cfg!(feature = "foam")),
+        ("lean", cfg!(feature = "lean")),
+    ]
+    .into_iter()
+    .filter_map(|(name, on)| on.then_some(name))
+    .collect();
+    assert_eq!(slotless, gated);
+}
+
+#[cfg(any(feature = "lean", feature = "foam"))]
+fn assert_lang_none(path: &str, old: &str, new: &str) {
+    let out = run(json!({
+        "changes": [{ "path": path, "old": old, "new": new }],
+        "options": { "features": true }
+    }));
+    assert!(!out.files[0].unsupported, "{out:?}");
+    let hs = hunks(&out);
+    assert!(!hs.is_empty());
+    for h in hs {
+        for slot in lang_slots() {
+            let want = if slot == "none" { 1.0 } else { 0.0 };
+            assert_eq!(col(h, &format!("lang_{slot}")), want, "{path}: lang_{slot}");
+        }
+    }
+}
+
+#[cfg(feature = "lean")]
+#[test]
+fn a_lean_file_fills_lang_none() {
+    assert_lang_none(
+        "Demo.lean",
+        "namespace Demo\n\nend Demo\n",
+        "namespace Demo\n\ndef double (n : Nat) : Nat := n + n\n\nend Demo\n",
+    );
+}
+
+#[cfg(feature = "foam")]
+#[test]
+fn a_foam_dictionary_fills_lang_none() {
+    let dict = |end: &str| {
+        format!(
+            "FoamFile\n{{\n    version     2.0;\n    format      ascii;\n    class       dictionary;\n    object      controlDict;\n}}\n\nendTime         {end};\n"
+        )
+    };
+    assert_lang_none("cavity/system/controlDict", &dict("0.5"), &dict("1.0"));
+}
+
 #[test]
 fn readability_deltas_reach_the_vector() {
     let out = with_features(None);
