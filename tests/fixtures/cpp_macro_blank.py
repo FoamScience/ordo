@@ -238,6 +238,10 @@ CASES = [
     "struct Foo : B\n#if X \\\n{\n  «KOKKOS_FUNCTION» Foo() {}\n};",
     "struct Foo\n#ifdef X\n  : public A\n#else\n  : public B\n#endif\n{ «KOKKOS_FUNCTION» Foo() {} };",
     "template <class T>\nstruct Foo final : public std::vector<T>\n{\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    # a class head of any length opens its body: a long comment, `#if` ladder or base list
+    "struct Foo : public A /*" + " x" * 2500 + " */, public B {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo\n#if V0\n" + "".join(f"#elif V{i}\n" for i in range(1, 600)) + "#endif\n{\n  «KOKKOS_FUNCTION» Foo() {}\n};",
+    "struct Foo : public A0" + "".join(f", public A{i}" for i in range(1, 500)) + " {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
     # attributes before a class name, and a class named like a macro and final
     "struct alignas(16) Foo {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
     "struct alignas(alignof(T)) Foo {\n  «KOKKOS_FUNCTION» Foo() {}\n};",
