@@ -172,9 +172,10 @@ fn cpp_function_named_like_its_namespace_is_scoped_by_it() {
 
 #[test]
 fn cpp_function_behind_a_macro_is_named_by_its_declarator() {
-    // each line is one of tree-sitter-cpp's recoveries for a macro before a
-    // qualified return type: an invented `::`, an ERROR holding the class,
-    // the same ERROR inside a template type
+    // each macro line is one of tree-sitter-cpp's recoveries for a macro
+    // before a qualified return type (an invented `::`, an ERROR holding the
+    // class, the same ERROR inside a template type) that lang::parse now
+    // blanks and reparses
     let cases = [
         (
             "KOKKOS_INLINE_FUNCTION std::uint64_t cellKeyOf(int a) { return 0; }",
@@ -217,6 +218,159 @@ fn cpp_function_behind_a_macro_is_named_by_its_declarator() {
             .collect();
         assert_eq!(got, vec![(name, "function_definition", scope)], "{src}");
     }
+}
+
+#[test]
+fn cpp_macro_before_a_qualified_return_type_in_a_class_body() {
+    let src = "namespace particode { namespace detail {\nstruct EfgAssembleBlock {\n  [[nodiscard]] KOKKOS_FUNCTION std::size_t scratch1() const { return 1; }\n  KOKKOS_INLINE_FUNCTION std::uint64_t g() { return 0; }\n  int after() { return 2; }\n};\n}\nstruct EfgVciCorrect { int scratch1() const { return 0; } };\nclass EfgMethod {};\n#define MY_DECL std::size_t n\nBOOL CMyClass::OnInit() { return 1; }\n}\n";
+    let syms = one("a.H", "", src);
+    let mut got: Vec<_> = syms
+        .iter()
+        .map(|s| (s.name.as_str(), s.scope.as_deref()))
+        .collect();
+    got.sort();
+    assert_eq!(
+        got,
+        vec![
+            ("EfgAssembleBlock", Some("particode.detail")),
+            ("EfgMethod", Some("particode")),
+            ("EfgVciCorrect", Some("particode")),
+            ("MY_DECL", Some("particode")),
+            ("OnInit", Some("particode.CMyClass")),
+            ("after", Some("particode.detail.EfgAssembleBlock")),
+            ("g", Some("particode.detail.EfgAssembleBlock")),
+            ("scratch1", Some("particode.EfgVciCorrect")),
+            ("scratch1", Some("particode.detail.EfgAssembleBlock")),
+        ]
+    );
+}
+
+#[test]
+fn cpp_macro_shapes_keep_their_scope_in_every_context() {
+    // (member, its name, scope beyond the enclosing one, scope in a class
+    // body; None where the class body reports no such symbol, each row
+    // saying why)
+    let shapes = [
+        (
+            "KOKKOS_FUNCTION static std::size_t f() { return 1; }",
+            "f",
+            "",
+            Some("A"),
+        ),
+        (
+            "KOKKOS_FUNCTION constexpr std::size_t f() const { return 1; }",
+            "f",
+            "",
+            Some("A"),
+        ),
+        (
+            "KOKKOS_FUNCTION const std::size_t f() const { return 1; }",
+            "f",
+            "",
+            Some("A"),
+        ),
+        (
+            "KOKKOS_FUNCTION __host__ std::size_t f() const { return 1; }",
+            "f",
+            "",
+            Some("A"),
+        ),
+        // by design: a prototype in a class body is not a symbol
+        (
+            "KOKKOS_FUNCTION virtual std::size_t f() const;",
+            "f",
+            "",
+            None,
+        ),
+        (
+            "KOKKOS_FUNCTION std::enable_if_t<(N>0), int> f() { return 1; }",
+            "f",
+            "",
+            Some("A"),
+        ),
+        (
+            "KOKKOS_FUNCTION typename T::value_type f() const { return 1; }",
+            "f",
+            "",
+            Some("A"),
+        ),
+        // known limitation: a mixed-case macro is not blanked, and
+        // PastReturn does not rescue a class body, so the member is lost there
+        (
+            "MyKokkos_FUNCTION std::size_t f() const { return 1; }",
+            "f",
+            "",
+            None,
+        ),
+        (
+            "template<class T> KOKKOS_FUNCTION static std::size_t f() { return 1; }",
+            "f",
+            "",
+            Some("A"),
+        ),
+        (
+            "explicit KOKKOS_FUNCTION Foo(std::size_t n) {}",
+            "Foo",
+            "",
+            Some("A"),
+        ),
+        // known limitation: `G<T>::key` is no member of a class body; there
+        // it comes out as a symbol `G` in scope A, not `key`
+        (
+            "KOKKOS_FUNCTION std::function<void(int)> G<T>::key() const { return 1; }",
+            "key",
+            "G",
+            None,
+        ),
+    ];
+    let contexts = [
+        (
+            "struct A {\n  %\n  int after() { return 2; }\n};\nint g() { return 0; }\n",
+            "A",
+        ),
+        (
+            "namespace n { %\n int after() {return 2;} }\nint g(){return 0;}\n",
+            "n",
+        ),
+        ("%\nint g(){return 0;}\n", ""),
+        ("%\nint g(){return 0;}\n\nint broken( { ;)", ""),
+    ];
+    for (shape, name, own, in_class) in shapes {
+        for (i, (wrap, outer)) in contexts.iter().enumerate() {
+            let syms = one("a.H", "", &wrap.replace('%', shape));
+            let got: Vec<_> = syms
+                .iter()
+                .filter(|s| s.name == name)
+                .map(|s| s.scope.clone().unwrap_or_default())
+                .collect();
+            let want: Vec<String> = match (i, in_class) {
+                (0, None) => vec![],
+                (0, Some(scope)) => vec![scope.to_string()],
+                _ => vec![[*outer, own]
+                    .iter()
+                    .filter(|p| !p.is_empty())
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(".")],
+            };
+            assert_eq!(got, want, "{shape} in context {i}");
+        }
+    }
+}
+
+#[test]
+fn cpp_names_no_macro_blanks_stay_put_in_a_file_with_an_error() {
+    let clean = "BOOL CMyClass::OnInit() { return 1; }\nFOO_T ns::Foo::count = 0;\n#define MY_DECL std::size_t n\nns::TYPE Foo::operator bool() { return 1; }\nint h(UINT std::size_t n) { return 0; }\n";
+    let key = |src: &str| {
+        let mut v: Vec<_> = one("a.H", "", src)
+            .into_iter()
+            .filter(|s| s.name != "broken")
+            .map(|s| (s.name, s.scope))
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(key(&format!("{clean}int broken( {{ ;)\n")), key(clean));
 }
 
 #[test]

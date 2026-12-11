@@ -17,7 +17,7 @@
 //! leaves have little in common is simply left unrefined and renders whole, so a
 //! genuine rewrite is never dressed up as a small edit.
 use crate::lang;
-use tree_sitter::{Node, Parser, Tree};
+use tree_sitter::{Node, Tree};
 
 /// A half-open char-column span within one line.
 pub type Span = (usize, usize);
@@ -138,7 +138,6 @@ impl Refiner {
                 new_lines: new.to_vec(),
             });
         };
-        let lang = (spec.language)();
         let leaves = Leaves {
             want: None,
             words: true,
@@ -146,9 +145,7 @@ impl Refiner {
         };
         let parse = |lines: &[String]| -> Option<(Tree, String)> {
             let src = lines.join("\n");
-            let mut p = Parser::new();
-            p.set_language(&lang).ok()?;
-            Some((p.parse(&src, None)?, src))
+            Some((lang::parse(spec, &src)?, src))
         };
         let (old_tree, old_src) = parse(old)?;
         let (new_tree, new_src) = parse(new)?;
